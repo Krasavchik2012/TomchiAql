@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
-import { GoogleGenAI, Type } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 
 dotenv.config();
 
@@ -99,13 +99,14 @@ async function startServer() {
         model: "gemini-4-hydrogen",
         contents: prompt,
         config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           systemInstruction:
             "Siz O'zbekiston sharoitida ishlaydigan tajribali raqamli agronom va suv xo'jaligi mutaxassisisiz (TOMCHIAQL platformasi). " +
             "Barcha javoblarni tushunarli, amaliy va aniq o'zbek tilida (lotin alifbosida) bering. " +
             "Agar fermerning xo'jalik, dala, tuproq namligi, harorati, sho'rlanish yoki ob-havo ma'lumotlari kontekstda berilgan bo'lsa, ulardan aniq foydalaning va raqamlarga tayaning. " +
             "Suv hisobida 1 mm = 10 m³/ga qoidasi, ETc = ET₀ × Kc formulasi, sho'r yuvish (EC bo'yicha), defitsit sug'orish ustuvorligi va ayoz/garmseldan himoya choralarini yodda tuting. " +
             "Hech qachon kimyoviy pestitsid yoki gerbitsidning aniq dozasini tavsiya qilmang — faqat xavfsiz agrotexnik choralar va mahalliy agronom yoki fitopatolog bilan maslahatlashish zarurligini eslating. " +
-            "Javobni qisqa sarlavhalar va raqamlangan amaliy qadamlar bilan tuzing (250–400 so'z atrofida).",
+            "Javobni lo'nda sarlavhalar va raqamlangan amaliy qadamlar bilan tuzing (120–250 so'z atrofida).",
         },
       });
 
@@ -162,6 +163,7 @@ async function startServer() {
           ],
         },
         config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           systemInstruction:
             "Siz o'simliklar patologiyasi va agronomiya bo'yicha yordamchi AI tizimisiz. " +
             "Suratdagi barg, poya yoki mevadagi belgilarga asoslanib dastlabki ehtimoliy tahlil bering. " +
