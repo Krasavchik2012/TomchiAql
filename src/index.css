@@ -69,3 +69,9 @@
     background: #FFFFFF !important;
   }
 }
+
+.leaflet-container {
+  font-family: var(--font-sans);
+  z-index: 0;
+}
+

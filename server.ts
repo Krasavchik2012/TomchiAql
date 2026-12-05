@@ -352,6 +352,66 @@ async function startServer() {
     }
   });
 
+  // Keyless Place Search / Geocoding proxy (Nominatim + Open-Meteo fallback)
+  app.get("/api/geocode", async (req, res) => {
+    const q = String(req.query.q ?? "").trim();
+    if (q.length < 2) {
+      return res.json({ results: [] });
+    }
+
+    try {
+      const nomUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(
+        q
+      )}&countrycodes=uz&accept-language=uz,en,ru&addressdetails=1&limit=6`;
+      const nomRes = await fetch(nomUrl, {
+        headers: {
+          "User-Agent": "TOMCHIAQL-Agronomy/1.0 (contact@tomchiaql.uz)",
+        },
+        signal: AbortSignal.timeout(7000),
+      });
+      if (nomRes.ok) {
+        const nomData = await nomRes.json();
+        if (Array.isArray(nomData) && nomData.length > 0) {
+          const results = nomData.map((item: Record<string, any>) => ({
+            id: String(item.place_id || Math.random()),
+            name: String(item.display_name || q),
+            lat: Number(item.lat),
+            lon: Number(item.lon),
+            boundingbox: Array.isArray(item.boundingbox)
+              ? item.boundingbox.map(Number)
+              : null,
+          }));
+          return res.json({ results });
+        }
+      }
+    } catch (err) {
+      console.warn("Nominatim geocode fallback triggered:", err);
+    }
+
+    try {
+      const omUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
+        q
+      )}&count=6&language=uz&format=json`;
+      const omRes = await fetch(omUrl, { signal: AbortSignal.timeout(7000) });
+      if (omRes.ok) {
+        const omData = await omRes.json();
+        const items = Array.isArray(omData.results) ? omData.results : [];
+        const results = items.map((item: Record<string, any>) => ({
+          id: String(item.id || Math.random()),
+          name: [item.name, item.admin1, item.country].filter(Boolean).join(", "),
+          lat: Number(item.latitude),
+          lon: Number(item.longitude),
+          boundingbox: null,
+        }));
+        return res.json({ results });
+      }
+    } catch (err) {
+      console.warn("Open-Meteo geocode failed:", err);
+    }
+
+    return res.json({ results: [] });
+  });
+
   // Agronomic Library Book Search proxy (Google Books + Open Library fallback)
   app.get("/api/books/search", async (req, res) => {
     const q = String(req.query.q ?? "").trim();
