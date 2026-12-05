@@ -49,6 +49,78 @@ function getGeminiTtsClient(): GoogleGenAI {
   return cachedTtsClient;
 }
 
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isTransientGeminiError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return (
+    msg.includes("503") ||
+    msg.includes("unavailable") ||
+    msg.includes("high demand") ||
+    msg.includes("overloaded") ||
+    msg.includes("429") ||
+    msg.includes("resource_exhausted") ||
+    msg.includes("econnreset") ||
+    msg.includes("etimedout")
+  );
+}
+
+function formatFriendlyAiError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  const lower = raw.toLowerCase();
+  if (lower.includes("503") || lower.includes("unavailable") || lower.includes("high demand")) {
+    return "Hozir Gemini AI serverlarida yuklama vaqtincha yuqori. Iltimos, 5–10 soniyadan keyin qayta yuboring.";
+  }
+  if (lower.includes("429") || lower.includes("resource_exhausted") || lower.includes("quota")) {
+    return "API so'rov limiti vaqtincha to'ldi. Birozdan so'ng qayta urinib ko'ring.";
+  }
+  if (lower.includes("api_key_invalid") || lower.includes("permission_denied") || lower.includes("403")) {
+    return "GEMINI_API_KEY noto'g'ri yoki ruxsati cheklangan. Kalitni tekshiring.";
+  }
+  return raw;
+}
+
+async function generateWithFallback(
+  ai: GoogleGenAI,
+  primaryModel: string,
+  fallbackModel: string,
+  contents: unknown,
+  config?: Record<string, unknown>
+) {
+  const attempts: { model: string; delayMs: number }[] = [
+    { model: primaryModel, delayMs: 0 },
+    { model: primaryModel, delayMs: 800 },
+    { model: fallbackModel, delayMs: 400 },
+  ];
+
+  let lastErr: unknown;
+  for (const step of attempts) {
+    if (step.delayMs > 0) await sleep(step.delayMs);
+    const stepConfig =
+      step.model === "gemini-3.1-flash-lite" && config
+        ? { ...config, thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
+        : config;
+
+    try {
+      return await ai.models.generateContent({
+        model: step.model,
+        contents: contents as never,
+        config: stepConfig as never,
+      });
+    } catch (err) {
+      lastErr = err;
+      if (!isTransientGeminiError(err)) {
+        throw err;
+      }
+      console.warn(`[Gemini retry] ${step.model} transient error, trying next fallback...`);
+    }
+  }
+  throw lastErr;
+}
+
+
 async function startServer() {
   const app = express();
   const port = Number(process.env.PORT) || 3000;
@@ -95,10 +167,12 @@ async function startServer() {
         .filter(Boolean)
         .join("\n");
 
-      const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
-        contents: prompt,
-        config: {
+      const response = await generateWithFallback(
+        ai,
+        "gemini-4-hydrogen",
+        "gemini-3.1-flash-lite",
+        prompt,
+        {
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           systemInstruction:
             "Siz O'zbekiston sharoitida ishlaydigan tajribali raqamli agronom va suv xo'jaligi mutaxassisisiz (TOMCHIAQL platformasi). " +
@@ -107,8 +181,8 @@ async function startServer() {
             "Suv hisobida 1 mm = 10 m³/ga qoidasi, ETc = ET₀ × Kc formulasi, sho'r yuvish (EC bo'yicha), defitsit sug'orish ustuvorligi va ayoz/garmseldan himoya choralarini yodda tuting. " +
             "Hech qachon kimyoviy pestitsid yoki gerbitsidning aniq dozasini tavsiya qilmang — faqat xavfsiz agrotexnik choralar va mahalliy agronom yoki fitopatolog bilan maslahatlashish zarurligini eslating. " +
             "Javobni lo'nda sarlavhalar va raqamlangan amaliy qadamlar bilan tuzing (120–250 so'z atrofida).",
-        },
-      });
+        }
+      );
 
       const answer = (response.text ?? "").trim();
       if (!answer) {
@@ -117,7 +191,7 @@ async function startServer() {
 
       return res.json({ answer });
     } catch (err) {
-      const message = err instanceof Error ? err.message : "AI so'rovida xatolik yuz berdi.";
+      const message = formatFriendlyAiError(err);
       console.error("[/api/ai/assistant] error:", err);
       return res.status(500).json({ error: message });
     }
@@ -147,9 +221,11 @@ async function startServer() {
         .filter(Boolean)
         .join("\n");
 
-      const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
-        contents: {
+      const response = await generateWithFallback(
+        ai,
+        "gemini-4-hydrogen",
+        "gemini-3.1-flash-lite",
+        {
           parts: [
             {
               inlineData: {
@@ -162,7 +238,7 @@ async function startServer() {
             },
           ],
         },
-        config: {
+        {
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           systemInstruction:
             "Siz o'simliklar patologiyasi va agronomiya bo'yicha yordamchi AI tizimisiz. " +
@@ -208,8 +284,8 @@ async function startServer() {
               "agronomistWarning",
             ],
           },
-        },
-      });
+        }
+      );
 
       const raw = (response.text ?? "{}").trim();
       let parsed: Record<string, unknown>;
@@ -228,7 +304,7 @@ async function startServer() {
 
       return res.json({ result: parsed });
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Rasm tahlilida xatolik yuz berdi.";
+      const message = formatFriendlyAiError(err);
       console.error("[/api/ai/diagnose] error:", err);
       return res.status(500).json({ error: message });
     }
@@ -247,9 +323,11 @@ async function startServer() {
           : "audio/webm";
 
       const ai = getGeminiClient();
-      const response = await ai.models.generateContent({
-        model: "gemini-3.5-transcribe",
-        contents: {
+      const response = await generateWithFallback(
+        ai,
+        "gemini-3.5-transcribe",
+        "gemini-3.1-flash-lite",
+        {
           parts: [
             {
               inlineData: {
@@ -261,8 +339,8 @@ async function startServer() {
               text: "Transcribe this farmer's speech accurately. If spoken in Uzbek, output clean Uzbek Latin script. Return only the transcribed text without extra commentary.",
             },
           ],
-        },
-      });
+        }
+      );
 
       const transcript = (response.text ?? "").trim();
       if (!transcript) {
@@ -270,7 +348,7 @@ async function startServer() {
       }
       return res.json({ text: transcript });
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Ovozni matnga o'girishda xatolik.";
+      const message = formatFriendlyAiError(err);
       console.error("[/api/ai/transcribe] error:", err);
       return res.status(500).json({ error: message });
     }

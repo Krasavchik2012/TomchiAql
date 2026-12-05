@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Farm, UZ_REGIONS } from '../types';
 import { uid } from '../lib/geo';
-import { Pencil, Trash2, Check, MapPin } from 'lucide-react';
+import { Pencil, Trash2, Check, MapPin, Compass } from 'lucide-react';
 
 interface FarmsViewProps {
   farms: Farm[];
@@ -31,6 +31,21 @@ export const FarmsView: React.FC<FarmsViewProps> = ({
     setLocation(found.name);
     setLat(String(found.lat));
     setLon(String(found.lon));
+  }
+
+  function handleDetectGps() {
+    if (!navigator.geolocation) {
+      onNotify('Brauzeringiz GPS joylashuvni qo‘llab-quvvatlamaydi.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLat(pos.coords.latitude.toFixed(5));
+        setLon(pos.coords.longitude.toFixed(5));
+        onNotify('Joriy GPS koordinatangiz aniqlandi.');
+      },
+      () => onNotify('GPS joylashuvga ruxsat berilmadi. Yuqoridan viloyatni tanlang.')
+    );
   }
 
   function startEdit(f: Farm) {
@@ -161,33 +176,51 @@ export const FarmsView: React.FC<FarmsViewProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-[#3C5349] mb-1.5">
-                Kenglik (Latitude)
-              </label>
-              <input
-                type="number"
-                step="any"
-                required
-                value={lat}
-                onChange={(e) => setLat(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#D4E0D9] text-sm font-mono-num focus:outline-none focus:border-[#136F4E]"
-              />
+          <div className="p-3.5 rounded-xl bg-[#F4F8F5] border border-[#DCE5DF] space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#11261E]">
+                Xarita va ob-havo nuqtasi (GPS koordinata)
+              </span>
+              <button
+                type="button"
+                onClick={handleDetectGps}
+                className="px-2.5 py-1 rounded-lg bg-white border border-[#C6DFD1] hover:bg-[#EAF5EF] text-[#136F4E] text-[11px] font-semibold flex items-center gap-1"
+              >
+                <Compass className="w-3.5 h-3.5" /> GPS dan olish
+              </button>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#3C5349] mb-1.5">
-                Uzunlik (Longitude)
-              </label>
-              <input
-                type="number"
-                step="any"
-                required
-                value={lon}
-                onChange={(e) => setLon(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#D4E0D9] text-sm font-mono-num focus:outline-none focus:border-[#136F4E]"
-              />
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-[#3C5349] mb-1">
+                  Shimoliy kenglik (GPS)
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  required
+                  value={lat}
+                  onChange={(e) => setLat(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#D4E0D9] bg-white text-sm font-mono-num focus:outline-none focus:border-[#136F4E]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#3C5349] mb-1">
+                  Sharqiy uzunlik (GPS)
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  required
+                  value={lon}
+                  onChange={(e) => setLon(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#D4E0D9] bg-white text-sm font-mono-num focus:outline-none focus:border-[#136F4E]"
+                />
+              </div>
             </div>
+            <p className="text-[11px] text-[#5E7268] leading-relaxed">
+              Bu yerning eni/bo‘yi yoki sotixi emas — faqat xarita va ob-havo uchun GPS nuqtasi.
+              Maydon (ga/sotix) «Dalalar va ekinlar» bo‘limida kiritiladi.
+            </p>
           </div>
 
           <div className="flex flex-wrap gap-2 pt-1">
@@ -207,9 +240,6 @@ export const FarmsView: React.FC<FarmsViewProps> = ({
               </button>
             )}
           </div>
-          <p className="text-xs text-[#6B8075]">
-            Koordinatalar xarita markazi va Open-Meteo ob-havo prognozini olish uchun ishlatiladi.
-          </p>
         </form>
 
         <div className="lg:col-span-7 bg-white border border-[#E2EAE5] rounded-2xl p-5">

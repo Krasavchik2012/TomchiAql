@@ -38,12 +38,14 @@ export const FieldsView: React.FC<FieldsViewProps> = ({
   const [name, setName] = useState('');
   const [crop, setCrop] = useState<CropType>('wheat');
   const [area, setArea] = useState('');
+  const [areaUnit, setAreaUnit] = useState<'ha' | 'sotix'>('ha');
   const [editingField, setEditingField] = useState<Field | null>(null);
   const [query, setQuery] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
     if (pendingAreaHa > 0 && !editingField) {
+      setAreaUnit('ha');
       setArea(pendingAreaHa.toFixed(2));
     }
   }, [pendingAreaHa, editingField]);
@@ -52,6 +54,7 @@ export const FieldsView: React.FC<FieldsViewProps> = ({
     setEditingField(f);
     setName(f.name);
     setCrop(f.crop);
+    setAreaUnit('ha');
     setArea(String(f.area));
   }
 
@@ -59,6 +62,7 @@ export const FieldsView: React.FC<FieldsViewProps> = ({
     setEditingField(null);
     setName('');
     setCrop('wheat');
+    setAreaUnit('ha');
     setArea('');
   }
 
@@ -69,9 +73,10 @@ export const FieldsView: React.FC<FieldsViewProps> = ({
       return;
     }
     const cleanName = name.trim();
-    const numArea = Number(area);
+    const rawNum = Number(area);
+    const numArea = areaUnit === 'sotix' ? rawNum / 100 : rawNum;
     if (!cleanName || !Number.isFinite(numArea) || numArea <= 0) {
-      onNotify('Dala nomi va gektar maydonini to‘g‘ri kiriting.');
+      onNotify('Dala nomi va yer maydonini to‘g‘ri kiriting.');
       return;
     }
 
@@ -172,19 +177,60 @@ export const FieldsView: React.FC<FieldsViewProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#3C5349] mb-1.5">
-                Maydon (gektar)
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-semibold text-[#3C5349]">
+                  Maydon ({areaUnit === 'ha' ? 'gektar' : 'sotix'})
+                </label>
+                <div className="inline-flex rounded-lg border border-[#DCE5DF] bg-[#F4F8F5] p-0.5 text-[11px] font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (areaUnit === 'sotix') {
+                        const v = Number(area);
+                        if (Number.isFinite(v) && v > 0) setArea((v / 100).toFixed(2));
+                        setAreaUnit('ha');
+                      }
+                    }}
+                    className={`px-2 py-0.5 rounded-md transition-colors ${
+                      areaUnit === 'ha' ? 'bg-white text-[#136F4E] shadow-xs' : 'text-[#5E7268]'
+                    }`}
+                  >
+                    ga
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (areaUnit === 'ha') {
+                        const v = Number(area);
+                        if (Number.isFinite(v) && v > 0) setArea(String(Math.round(v * 100)));
+                        setAreaUnit('sotix');
+                      }
+                    }}
+                    className={`px-2 py-0.5 rounded-md transition-colors ${
+                      areaUnit === 'sotix' ? 'bg-white text-[#136F4E] shadow-xs' : 'text-[#5E7268]'
+                    }`}
+                  >
+                    sotix
+                  </button>
+                </div>
+              </div>
               <input
                 type="number"
-                step="0.01"
-                min="0.01"
+                step={areaUnit === 'sotix' ? '1' : '0.01'}
+                min={areaUnit === 'sotix' ? '1' : '0.01'}
                 required
                 value={area}
                 onChange={(e) => setArea(e.target.value)}
-                placeholder="2.5"
+                placeholder={areaUnit === 'sotix' ? '50' : '2.5'}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[#D4E0D9] text-sm font-mono-num focus:outline-none focus:border-[#136F4E]"
               />
+              {Number(area) > 0 && (
+                <div className="text-[11px] text-[#5E7268] mt-1 font-mono-num">
+                  {areaUnit === 'ha'
+                    ? `= ${Math.round(Number(area) * 100).toLocaleString('uz-UZ')} sotix`
+                    : `= ${formatHa(Number(area) / 100)} gektar`}
+                </div>
+              )}
             </div>
           </div>
 
