@@ -1,6 +1,7 @@
 import express from "express";
 import fs from "fs";
 import path from "path";
+import crypto from "crypto";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
 import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
@@ -121,11 +122,274 @@ async function generateWithFallback(
 }
 
 
+type ClientAuthMode = "demo" | "local" | "supabase";
+type TrackedUserStatus = "active" | "blocked";
+
+interface AdminCredentialRecord {
+  username: string;
+  passwordSalt: string;
+  passwordHash: string;
+  updatedAt: string;
+}
+
+interface TrackedUserRecord {
+  clientId: string;
+  displayName: string;
+  email: string;
+  authMode: ClientAuthMode;
+  farmCount: number;
+  fieldCount: number;
+  totalAreaHa: number;
+  lastView: string;
+  deviceLabel: string;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  heartbeatCount: number;
+  status: TrackedUserStatus;
+  adminNote: string;
+}
+
+interface AuditLogEntry {
+  id: string;
+  action: string;
+  actor: string;
+  target: string;
+  details: string;
+  createdAt: string;
+}
+
+interface PlatformMetrics {
+  aiAssistantCount: number;
+  aiDiagnoseCount: number;
+  aiTranscribeCount: number;
+  aiTtsCount: number;
+  weatherCount: number;
+  geocodeCount: number;
+  booksCount: number;
+}
+
+interface PlatformStore {
+  admin: AdminCredentialRecord | null;
+  users: Record<string, TrackedUserRecord>;
+  metrics: PlatformMetrics;
+  auditLogs: AuditLogEntry[];
+}
+
+const DATA_DIR = path.resolve(__dirname, ".data");
+const STORE_PATH = path.join(DATA_DIR, "platform_store.json");
+
+function createDefaultStore(): PlatformStore {
+  return {
+    admin: null,
+    users: {},
+    metrics: {
+      aiAssistantCount: 0,
+      aiDiagnoseCount: 0,
+      aiTranscribeCount: 0,
+      aiTtsCount: 0,
+      weatherCount: 0,
+      geocodeCount: 0,
+      booksCount: 0,
+    },
+    auditLogs: [],
+  };
+}
+
+function loadPlatformStore(): PlatformStore {
+  try {
+    if (!fs.existsSync(STORE_PATH)) {
+      return createDefaultStore();
+    }
+    const raw = fs.readFileSync(STORE_PATH, "utf8");
+    const parsed = JSON.parse(raw) as Partial<PlatformStore>;
+    const defaults = createDefaultStore();
+    return {
+      admin: parsed.admin && parsed.admin.username && parsed.admin.passwordHash ? parsed.admin : null,
+      users: parsed.users && typeof parsed.users === "object" ? parsed.users : {},
+      metrics: { ...defaults.metrics, ...(parsed.metrics ?? {}) },
+      auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs.slice(0, 100) : [],
+    };
+  } catch (err) {
+    console.warn("[store] Failed to load platform_store.json, starting fresh:", err);
+    return createDefaultStore();
+  }
+}
+
+let storeWriteTimer: NodeJS.Timeout | null = null;
+function writePlatformStoreSync(store: PlatformStore) {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmpPath = `${STORE_PATH}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(store, null, 2), "utf8");
+    fs.renameSync(tmpPath, STORE_PATH);
+  } catch (err) {
+    console.error("[store] Failed to persist platform_store.json:", err);
+  }
+}
+
+function schedulePlatformStoreWrite(store: PlatformStore) {
+  if (storeWriteTimer) return;
+  storeWriteTimer = setTimeout(() => {
+    storeWriteTimer = null;
+    writePlatformStoreSync(store);
+  }, 1500);
+}
+
+function hashPassword(password: string, existingSalt?: string): { salt: string; hash: string } {
+  const salt = existingSalt || crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  return { salt, hash: derived };
+}
+
+function safeEqualText(a: string, b: string): boolean {
+  const hashA = crypto.createHash("sha256").update(a).digest();
+  const hashB = crypto.createHash("sha256").update(b).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+function verifyPassword(password: string, salt: string, expectedHash: string): boolean {
+  try {
+    const { hash } = hashPassword(password, salt);
+    const bufA = Buffer.from(hash, "hex");
+    const bufB = Buffer.from(expectedHash, "hex");
+    if (bufA.length !== bufB.length) return false;
+    return crypto.timingSafeEqual(bufA, bufB);
+  } catch {
+    return false;
+  }
+}
+
+function detectDeviceLabel(userAgent: string): string {
+  const ua = userAgent.toLowerCase();
+  if (ua.includes("android")) return "Android";
+  if (ua.includes("iphone") || ua.includes("ipad") || ua.includes("ios")) return "iPhone / iOS";
+  if (ua.includes("windows")) return "Windows kompyuter";
+  if (ua.includes("mac os") || ua.includes("macintosh")) return "Mac kompyuter";
+  if (ua.includes("linux")) return "Linux";
+  return "Brauzer";
+}
+
+function getClientIp(req: express.Request): string {
+  const fwd = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  return fwd || req.ip || "unknown";
+}
+
 async function startServer() {
   const app = express();
   const port = Number(process.env.PORT) || 3000;
 
   app.use(express.json({ limit: "15mb" }));
+
+  const store = loadPlatformStore();
+
+  // If ADMIN_USERNAME and ADMIN_PASSWORD env vars are provided, load them into runtime credential state
+  const envUser = String(process.env.ADMIN_USERNAME ?? "").trim();
+  const envPass = String(process.env.ADMIN_PASSWORD ?? "");
+  const envManaged = Boolean(envUser && envPass);
+  let activeAdmin: AdminCredentialRecord | null = envManaged
+    ? (() => {
+        const { salt, hash } = hashPassword(envPass);
+        return {
+          username: envUser,
+          passwordSalt: salt,
+          passwordHash: hash,
+          updatedAt: new Date().toISOString(),
+        };
+      })()
+    : store.admin;
+
+  const adminSessions = new Map<string, { username: string; expiresAt: number }>();
+  const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+
+  const authRateLimits = new Map<string, { failures: number; resetAt: number }>();
+  const RATE_WINDOW_MS = 10 * 60 * 1000;
+  const MAX_AUTH_FAILURES = 8;
+
+  function isRateLimited(ip: string): boolean {
+    const rec = authRateLimits.get(ip);
+    if (!rec) return false;
+    if (Date.now() > rec.resetAt) {
+      authRateLimits.delete(ip);
+      return false;
+    }
+    return rec.failures >= MAX_AUTH_FAILURES;
+  }
+
+  function recordAuthFailure(ip: string) {
+    const now = Date.now();
+    const rec = authRateLimits.get(ip);
+    if (!rec || now > rec.resetAt) {
+      authRateLimits.set(ip, { failures: 1, resetAt: now + RATE_WINDOW_MS });
+    } else {
+      rec.failures += 1;
+    }
+  }
+
+  function clearAuthFailure(ip: string) {
+    authRateLimits.delete(ip);
+  }
+
+  function appendAuditLog(action: string, actor: string, target: string, details: string) {
+    store.auditLogs.unshift({
+      id: crypto.randomUUID(),
+      action,
+      actor,
+      target,
+      details,
+      createdAt: new Date().toISOString(),
+    });
+    if (store.auditLogs.length > 100) {
+      store.auditLogs.length = 100;
+    }
+  }
+
+  function issueAdminToken(username: string): string {
+    const token = crypto.randomBytes(32).toString("hex");
+    adminSessions.set(token, {
+      username,
+      expiresAt: Date.now() + SESSION_TTL_MS,
+    });
+    return token;
+  }
+
+  function getAdminSessionFromReq(req: express.Request): { token: string; username: string } | null {
+    const authHeader = String(req.headers.authorization || "");
+    if (!authHeader.startsWith("Bearer ")) return null;
+    const token = authHeader.slice(7).trim();
+    if (!token) return null;
+    const session = adminSessions.get(token);
+    if (!session) return null;
+    if (Date.now() > session.expiresAt) {
+      adminSessions.delete(token);
+      return null;
+    }
+    return { token, username: session.username };
+  }
+
+  function requireAdmin(
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ) {
+    const session = getAdminSessionFromReq(req);
+    if (!session) {
+      return res.status(401).json({ error: "Admin sessiyasi yaroqsiz yoki muddati tugagan." });
+    }
+    res.locals.adminToken = session.token;
+    res.locals.adminUsername = session.username;
+    return next();
+  }
+
+  function enforceNotBlocked(req: express.Request, res: express.Response): boolean {
+    const clientId = String(req.headers["x-client-id"] || "").trim();
+    if (clientId && store.users[clientId]?.status === "blocked") {
+      res.status(403).json({
+        error: "Sizning kirish huquqingiz administrator tomonidan vaqtincha cheklangan.",
+      });
+      return false;
+    }
+    return true;
+  }
 
   // Health & AI capability check (never exposes secrets)
   app.get("/api/health", (_req, res) => {
@@ -136,14 +400,319 @@ async function startServer() {
     });
   });
 
+  // Public client telemetry heartbeat (tracks active usage and enforces blocks)
+  app.post("/api/telemetry/heartbeat", (req, res) => {
+    const body = req.body ?? {};
+    const clientId = String(body.clientId ?? "").trim();
+    if (!/^[a-zA-Z0-9_-]{6,80}$/.test(clientId)) {
+      return res.status(400).json({ error: "Noto‘g‘ri mijoz identifikatori." });
+    }
+
+    const authModeRaw = String(body.authMode ?? "local");
+    const authMode: ClientAuthMode =
+      authModeRaw === "demo" || authModeRaw === "supabase" ? authModeRaw : "local";
+
+    const displayName = String(body.displayName ?? "Fermer").trim().slice(0, 60) || "Fermer";
+    const email = String(body.email ?? "").trim().slice(0, 100);
+    const farmCount = Math.max(0, Math.min(500, Math.round(Number(body.farmCount) || 0)));
+    const fieldCount = Math.max(0, Math.min(5000, Math.round(Number(body.fieldCount) || 0)));
+    const totalAreaHa = Math.max(0, Math.min(1000000, Number(Number(body.totalAreaHa || 0).toFixed(2))));
+    const lastView = String(body.lastView ?? "dashboard").trim().slice(0, 40) || "dashboard";
+    const deviceLabel = detectDeviceLabel(String(req.headers["user-agent"] || ""));
+    const nowIso = new Date().toISOString();
+
+    const existing = store.users[clientId];
+    if (existing) {
+      existing.displayName = displayName;
+      if (email) existing.email = email;
+      existing.authMode = authMode;
+      existing.farmCount = farmCount;
+      existing.fieldCount = fieldCount;
+      existing.totalAreaHa = totalAreaHa;
+      existing.lastView = lastView;
+      existing.deviceLabel = deviceLabel;
+      existing.lastSeenAt = nowIso;
+      existing.heartbeatCount += 1;
+    } else {
+      store.users[clientId] = {
+        clientId,
+        displayName,
+        email,
+        authMode,
+        farmCount,
+        fieldCount,
+        totalAreaHa,
+        lastView,
+        deviceLabel,
+        firstSeenAt: nowIso,
+        lastSeenAt: nowIso,
+        heartbeatCount: 1,
+        status: "active",
+        adminNote: "",
+      };
+    }
+
+    schedulePlatformStoreWrite(store);
+    const current = store.users[clientId];
+    return res.json({
+      status: current.status,
+      note: current.adminNote,
+    });
+  });
+
+  // Admin status check (never exposes credentials)
+  app.get("/api/admin/status", (_req, res) => {
+    res.json({
+      initialized: Boolean(activeAdmin),
+      envManaged,
+    });
+  });
+
+  // One-time first-run admin claim when no admin credential exists yet
+  app.post("/api/admin/bootstrap", (req, res) => {
+    const ip = getClientIp(req);
+    if (isRateLimited(ip)) {
+      return res.status(429).json({
+        error: "Juda ko‘p urinish. 10 daqiqadan so‘ng qayta urinib ko‘ring.",
+      });
+    }
+
+    if (activeAdmin) {
+      return res.status(409).json({
+        error: "Admin hisobi allaqachon faollashtirilgan. Kirish formasidan foydalaning.",
+      });
+    }
+
+    const username = String(req.body?.username ?? "").trim();
+    const password = String(req.body?.password ?? "");
+
+    if (username.length < 3 || username.length > 50) {
+      recordAuthFailure(ip);
+      return res.status(400).json({ error: "Login kamida 3 ta belgidan iborat bo‘lishi kerak." });
+    }
+    if (password.length < 6 || password.length > 100) {
+      recordAuthFailure(ip);
+      return res.status(400).json({ error: "Parol kamida 6 ta belgidan iborat bo‘lishi kerak." });
+    }
+
+    const { salt, hash } = hashPassword(password);
+    activeAdmin = {
+      username,
+      passwordSalt: salt,
+      passwordHash: hash,
+      updatedAt: new Date().toISOString(),
+    };
+    store.admin = activeAdmin;
+    appendAuditLog("Admin faollashtirildi", username, username, "Birinchi ishga tushirishda admin hisobi o‘rnatildi");
+    writePlatformStoreSync(store);
+    clearAuthFailure(ip);
+
+    const token = issueAdminToken(username);
+    return res.json({ token, username, envManaged });
+  });
+
+  // Admin login
+  app.post("/api/admin/login", (req, res) => {
+    const ip = getClientIp(req);
+    if (isRateLimited(ip)) {
+      return res.status(429).json({
+        error: "Juda ko‘p noto‘g‘ri urinish. 10 daqiqadan so‘ng qayta urinib ko‘ring.",
+      });
+    }
+
+    if (!activeAdmin) {
+      return res.status(409).json({
+        error: "Admin hisobi hali o‘rnatilmagan. Avval boshlang‘ich login va parolni yarating.",
+      });
+    }
+
+    const username = String(req.body?.username ?? "").trim();
+    const password = String(req.body?.password ?? "");
+
+    const userOk = safeEqualText(username, activeAdmin.username);
+    const passOk = verifyPassword(password, activeAdmin.passwordSalt, activeAdmin.passwordHash);
+
+    if (!userOk || !passOk) {
+      recordAuthFailure(ip);
+      return res.status(401).json({ error: "Login yoki parol noto‘g‘ri." });
+    }
+
+    clearAuthFailure(ip);
+    const token = issueAdminToken(activeAdmin.username);
+    appendAuditLog("Admin kirishi", activeAdmin.username, "Admin panel", "Muvaffaqiyatli tizimga kirildi");
+    schedulePlatformStoreWrite(store);
+    return res.json({ token, username: activeAdmin.username, envManaged });
+  });
+
+  // Admin logout
+  app.post("/api/admin/logout", requireAdmin, (req, res) => {
+    const token = String(res.locals.adminToken || "");
+    const username = String(res.locals.adminUsername || "admin");
+    adminSessions.delete(token);
+    appendAuditLog("Admin chiqishi", username, "Admin panel", "Sessiya yakunlandi");
+    schedulePlatformStoreWrite(store);
+    return res.json({ ok: true });
+  });
+
+  // Update admin username & password
+  app.post("/api/admin/credentials", requireAdmin, (req, res) => {
+    if (!activeAdmin) {
+      return res.status(400).json({ error: "Admin hisobi topilmadi." });
+    }
+
+    const currentPassword = String(req.body?.currentPassword ?? "");
+    const newUsername = String(req.body?.newUsername ?? "").trim();
+    const newPassword = String(req.body?.newPassword ?? "");
+
+    if (!verifyPassword(currentPassword, activeAdmin.passwordSalt, activeAdmin.passwordHash)) {
+      return res.status(403).json({ error: "Joriy parol noto‘g‘ri kiritildi." });
+    }
+    if (newUsername.length < 3 || newUsername.length > 50) {
+      return res.status(400).json({ error: "Yangi login 3–50 ta belgi oralig‘ida bo‘lishi kerak." });
+    }
+    if (newPassword.length < 6 || newPassword.length > 100) {
+      return res.status(400).json({ error: "Yangi parol kamida 6 ta belgidan iborat bo‘lishi kerak." });
+    }
+
+    const { salt, hash } = hashPassword(newPassword);
+    const oldUsername = activeAdmin.username;
+    activeAdmin = {
+      username: newUsername,
+      passwordSalt: salt,
+      passwordHash: hash,
+      updatedAt: new Date().toISOString(),
+    };
+    store.admin = activeAdmin;
+
+    const currentToken = String(res.locals.adminToken || "");
+    const session = adminSessions.get(currentToken);
+    if (session) {
+      session.username = newUsername;
+    }
+
+    appendAuditLog(
+      "Xavfsizlik yangilandi",
+      oldUsername,
+      newUsername,
+      "Admin login va paroli o‘zgartirildi"
+    );
+    writePlatformStoreSync(store);
+
+    return res.json({
+      ok: true,
+      username: newUsername,
+      envManaged,
+    });
+  });
+
+  // Admin overview & analytics
+  app.get("/api/admin/overview", requireAdmin, (_req, res) => {
+    const now = Date.now();
+    const fiveMinAgo = now - 5 * 60 * 1000;
+    const oneDayAgo = now - 24 * 60 * 60 * 1000;
+
+    const usersList = Object.values(store.users).sort(
+      (a, b) => new Date(b.lastSeenAt).getTime() - new Date(a.lastSeenAt).getTime()
+    );
+
+    const onlineUsers = usersList.filter((u) => new Date(u.lastSeenAt).getTime() >= fiveMinAgo && u.status === "active").length;
+    const activeTodayUsers = usersList.filter((u) => new Date(u.lastSeenAt).getTime() >= oneDayAgo).length;
+    const blockedUsers = usersList.filter((u) => u.status === "blocked").length;
+
+    const totalFarms = usersList.reduce((sum, u) => sum + (u.farmCount || 0), 0);
+    const totalFields = usersList.reduce((sum, u) => sum + (u.fieldCount || 0), 0);
+    const totalAreaHa = Number(usersList.reduce((sum, u) => sum + (u.totalAreaHa || 0), 0).toFixed(2));
+
+    const authBreakdown = {
+      supabase: usersList.filter((u) => u.authMode === "supabase").length,
+      local: usersList.filter((u) => u.authMode === "local").length,
+      demo: usersList.filter((u) => u.authMode === "demo").length,
+    };
+
+    const totalAiCalls =
+      store.metrics.aiAssistantCount +
+      store.metrics.aiDiagnoseCount +
+      store.metrics.aiTranscribeCount +
+      store.metrics.aiTtsCount;
+
+    return res.json({
+      username: activeAdmin?.username || String(res.locals.adminUsername || "admin"),
+      envManaged,
+      kpis: {
+        totalUsers: usersList.length,
+        onlineUsers,
+        activeTodayUsers,
+        blockedUsers,
+        totalFarms,
+        totalFields,
+        totalAreaHa,
+        totalAiCalls,
+      },
+      authBreakdown,
+      metrics: store.metrics,
+      users: usersList,
+      auditLogs: store.auditLogs.slice(0, 40),
+    });
+  });
+
+  // Block / unblock / add note to user
+  app.patch("/api/admin/users/:clientId", requireAdmin, (req, res) => {
+    const clientId = String(req.params.clientId || "").trim();
+    const user = store.users[clientId];
+    if (!user) {
+      return res.status(404).json({ error: "Foydalanuvchi topilmadi." });
+    }
+
+    const nextStatus = req.body?.status;
+    if (nextStatus !== undefined) {
+      if (nextStatus !== "active" && nextStatus !== "blocked") {
+        return res.status(400).json({ error: "Noto‘g‘ri holat qiymati." });
+      }
+      user.status = nextStatus;
+    }
+
+    if (typeof req.body?.adminNote === "string") {
+      user.adminNote = req.body.adminNote.trim().slice(0, 200);
+    }
+
+    const actor = String(res.locals.adminUsername || "admin");
+    appendAuditLog(
+      user.status === "blocked" ? "Foydalanuvchi bloklandi" : "Foydalanuvchi faollashtirildi",
+      actor,
+      `${user.displayName} (${clientId.slice(0, 8)})`,
+      user.adminNote || `Holat: ${user.status}`
+    );
+    writePlatformStoreSync(store);
+    return res.json({ user });
+  });
+
+  // Delete tracked user record
+  app.delete("/api/admin/users/:clientId", requireAdmin, (req, res) => {
+    const clientId = String(req.params.clientId || "").trim();
+    const user = store.users[clientId];
+    if (!user) {
+      return res.status(404).json({ error: "Foydalanuvchi topilmadi." });
+    }
+
+    const actor = String(res.locals.adminUsername || "admin");
+    const targetName = `${user.displayName} (${clientId.slice(0, 8)})`;
+    delete store.users[clientId];
+    appendAuditLog("Foydalanuvchi o‘chirildi", actor, targetName, "Kuzatuv ro‘yxatidan olib tashlandi");
+    writePlatformStoreSync(store);
+    return res.json({ ok: true });
+  });
+
   // AI Agronomik Yordamchi (multi-turn chat + farm context)
   app.post("/api/ai/assistant", async (req, res) => {
+    if (!enforceNotBlocked(req, res)) return;
     try {
       const { question, history, context } = req.body ?? {};
       const cleanQuestion = String(question ?? "").trim();
       if (!cleanQuestion) {
         return res.status(400).json({ error: "Savol matni bo'sh bo'lishi mumkin emas." });
       }
+      store.metrics.aiAssistantCount += 1;
+      schedulePlatformStoreWrite(store);
 
       const ai = getGeminiClient();
 
@@ -199,11 +768,14 @@ async function startServer() {
 
   // AI Ekin Kasalligini Tekshirish (Multimodal Vision + Structured JSON)
   app.post("/api/ai/diagnose", async (req, res) => {
+    if (!enforceNotBlocked(req, res)) return;
     try {
       const { imageBase64, mimeType, crop, symptoms, farm } = req.body ?? {};
       if (!imageBase64 || typeof imageBase64 !== "string") {
         return res.status(400).json({ error: "Rasm ma'lumotlari yuborilmadi." });
       }
+      store.metrics.aiDiagnoseCount += 1;
+      schedulePlatformStoreWrite(store);
 
       const validMime =
         typeof mimeType === "string" && mimeType.startsWith("image/")
@@ -312,11 +884,14 @@ async function startServer() {
 
   // AI Ovozli savolni matnga o'girish (Gemini Audio Transcription)
   app.post("/api/ai/transcribe", async (req, res) => {
+    if (!enforceNotBlocked(req, res)) return;
     try {
       const { audioBase64, mimeType } = req.body ?? {};
       if (!audioBase64 || typeof audioBase64 !== "string") {
         return res.status(400).json({ error: "Ovozli yozuv yuborilmadi." });
       }
+      store.metrics.aiTranscribeCount += 1;
+      schedulePlatformStoreWrite(store);
       const validMime =
         typeof mimeType === "string" && mimeType.startsWith("audio/")
           ? mimeType.split(";")[0]
@@ -356,11 +931,14 @@ async function startServer() {
 
   // AI Javobni ovozda o'qib berish (Gemini TTS)
   app.post("/api/ai/tts", async (req, res) => {
+    if (!enforceNotBlocked(req, res)) return;
     try {
       const rawText = String(req.body?.text ?? "").trim();
       if (!rawText) {
         return res.status(400).json({ error: "Ovoz chiqarish uchun matn bo'sh." });
       }
+      store.metrics.aiTtsCount += 1;
+      schedulePlatformStoreWrite(store);
       const cleanText = rawText
         .replace(/[*_`#>]+/g, " ")
         .replace(/\s+/g, " ")
@@ -413,6 +991,8 @@ async function startServer() {
       if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
         return res.status(400).json({ error: "Koordinatalar noto'g'ri." });
       }
+      store.metrics.weatherCount += 1;
+      schedulePlatformStoreWrite(store);
 
       const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(
         lat
@@ -438,6 +1018,8 @@ async function startServer() {
     if (q.length < 2) {
       return res.json({ results: [] });
     }
+    store.metrics.geocodeCount += 1;
+    schedulePlatformStoreWrite(store);
 
     try {
       const nomUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(
@@ -498,6 +1080,8 @@ async function startServer() {
     if (!q) {
       return res.status(400).json({ error: "Qidiruv so'zi kiritilmadi." });
     }
+    store.metrics.booksCount += 1;
+    schedulePlatformStoreWrite(store);
 
     try {
       const gbUrl = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { User } from '@supabase/supabase-js';
 import {
+  AdminSession,
   CalcRun,
   DiagnosisRecord,
   EconomicPlan,
@@ -19,6 +20,7 @@ import {
   WeatherResponse,
   WorkspaceData,
 } from './types';
+import { getClientId } from './lib/telemetry';
 import {
   createDemoWorkspace,
   createEmptyWorkspace,
@@ -28,6 +30,7 @@ import {
 } from './lib/supabase';
 import { uid } from './lib/geo';
 import { AuthScreen } from './components/AuthScreen';
+import { AdminPanelView } from './components/AdminPanelView';
 import { DashboardView } from './components/DashboardView';
 import { FarmsView } from './components/FarmsView';
 import { FieldsView } from './components/FieldsView';
@@ -69,6 +72,7 @@ import {
   Menu,
   X,
   LogOut,
+  Ban,
 } from 'lucide-react';
 
 type AuthMode = 'signed_out' | 'demo' | 'local' | 'supabase';
@@ -250,6 +254,9 @@ export default function App() {
   const [pendingGeometry, setPendingGeometry] = useState<GeoPolygon | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [adminSession, setAdminSession] = useState<AdminSession | null>(null);
+  const [isBlocked, setIsBlocked] = useState(false);
+  const [blockedNote, setBlockedNote] = useState('');
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -349,7 +356,81 @@ export default function App() {
     setData(createEmptyWorkspace());
     setWeather(null);
     setMobileMenuOpen(false);
+    setIsBlocked(false);
+    setBlockedNote('');
   }
+
+  async function handleAdminLogout() {
+    if (adminSession?.token) {
+      try {
+        await fetch('/api/admin/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${adminSession.token}` },
+        });
+      } catch {
+        // Ignore network errors on logout
+      }
+    }
+    setAdminSession(null);
+  }
+
+  // Send telemetry heartbeat and check whether this client is blocked
+  const totalAreaHa = useMemo(
+    () => Number(data.fields.reduce((sum, f) => sum + (Number(f.area) || 0), 0).toFixed(2)),
+    [data.fields]
+  );
+
+  useEffect(() => {
+    if (authMode === 'signed_out' || adminSession) return;
+
+    let cancelled = false;
+    const sendHeartbeat = async () => {
+      try {
+        const res = await fetch('/api/telemetry/heartbeat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            clientId: getClientId(),
+            displayName: data.profile.name || 'Fermer',
+            email: supaUser?.email || '',
+            authMode,
+            farmCount: data.farms.length,
+            fieldCount: data.fields.length,
+            totalAreaHa,
+            lastView: view,
+          }),
+        });
+        if (!res.ok || cancelled) return;
+        const json = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        if (json.status === 'blocked') {
+          setIsBlocked(true);
+          setBlockedNote(String(json.note || ''));
+        } else {
+          setIsBlocked(false);
+          setBlockedNote('');
+        }
+      } catch {
+        // Offline or transient failure: ignore silently
+      }
+    };
+
+    sendHeartbeat();
+    const timer = window.setInterval(sendHeartbeat, 30000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [
+    authMode,
+    adminSession,
+    data.profile.name,
+    data.farms.length,
+    data.fields.length,
+    totalAreaHa,
+    view,
+    supaUser?.email,
+  ]);
 
   const currentFarm = useMemo(
     () => data.farms.find((f) => f.id === data.selectedFarmId) || data.farms[0],
@@ -361,12 +442,31 @@ export default function App() {
     [data.fields, currentFarm?.id, data.selectedFarmId]
   );
 
+  if (adminSession) {
+    return (
+      <>
+        <AdminPanelView
+          session={adminSession}
+          onSessionUpdated={setAdminSession}
+          onLogout={handleAdminLogout}
+          onNotify={notify}
+        />
+        {toast && (
+          <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-[#11261E] text-white text-sm shadow-lg max-w-[90vw] text-center">
+            {toast}
+          </div>
+        )}
+      </>
+    );
+  }
+
   if (authMode === 'signed_out') {
     return (
       <>
         <AuthScreen
           onStartDemo={handleStartDemo}
           onStartLocal={handleStartLocal}
+          onAdminAuthenticated={(session) => setAdminSession(session)}
           onNotify={notify}
         />
         {toast && (
@@ -375,6 +475,34 @@ export default function App() {
           </div>
         )}
       </>
+    );
+  }
+
+  if (isBlocked) {
+    return (
+      <div className="min-h-screen bg-[#F4F7F5] flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white border border-red-200 rounded-2xl p-6 sm:p-8 text-center space-y-4 shadow-sm">
+          <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto">
+            <Ban className="w-6 h-6" />
+          </div>
+          <h1 className="text-lg font-bold text-[#11261E]">Kirish vaqtincha cheklangan</h1>
+          <p className="text-sm text-[#5E7268] leading-relaxed">
+            Sizning ushbu qurilma yoki hisobingiz platforma administratori tomonidan vaqtincha bloklangan.
+          </p>
+          {blockedNote && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800">
+              Izoh: {blockedNote}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full px-4 py-2.5 rounded-xl bg-[#11261E] hover:bg-[#1B3A2E] text-white text-sm font-semibold transition-colors"
+          >
+            Kirish oynasiga qaytish
+          </button>
+        </div>
+      </div>
     );
   }
 

@@ -10,6 +10,7 @@ import {
   WeatherResponse,
 } from '../types';
 import { getLatestSensor, uid } from '../lib/geo';
+import { getClientId } from '../lib/telemetry';
 import { Bot, Mic, Send, Square, Trash2, User, Volume2, VolumeX, X } from 'lucide-react';
 
 interface AssistantViewProps {
@@ -169,7 +170,10 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
     try {
       const res = await fetch('/api/ai/assistant', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-client-id': getClientId(),
+        },
         body: JSON.stringify({
           question: clean,
           history: nextMessages.slice(-8).map((m) => ({ role: m.role, text: m.text })),
@@ -248,7 +252,10 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
           const audioBase64 = await blobToBase64(blob);
           const res = await fetch('/api/ai/transcribe', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              'x-client-id': getClientId(),
+            },
             body: JSON.stringify({
               audioBase64,
               mimeType: blob.type || 'audio/webm',
@@ -307,7 +314,10 @@ export const AssistantView: React.FC<AssistantViewProps> = ({
     try {
       const res = await fetch('/api/ai/tts', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-client-id': getClientId(),
+        },
         body: JSON.stringify({ text: msg.text }),
       });
       const data = await res.json();

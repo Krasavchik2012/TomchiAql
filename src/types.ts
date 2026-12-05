@@ -271,6 +271,69 @@ export interface ChatMessage {
   isError?: boolean;
 }
 
+export interface AdminSession {
+  token: string;
+  username: string;
+  envManaged: boolean;
+}
+
+export interface TrackedUserRecord {
+  clientId: string;
+  displayName: string;
+  email: string;
+  authMode: 'demo' | 'local' | 'supabase';
+  farmCount: number;
+  fieldCount: number;
+  totalAreaHa: number;
+  lastView: string;
+  deviceLabel: string;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  heartbeatCount: number;
+  status: 'active' | 'blocked';
+  adminNote: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  action: string;
+  actor: string;
+  target: string;
+  details: string;
+  createdAt: string;
+}
+
+export interface AdminOverviewData {
+  username: string;
+  envManaged: boolean;
+  kpis: {
+    totalUsers: number;
+    onlineUsers: number;
+    activeTodayUsers: number;
+    blockedUsers: number;
+    totalFarms: number;
+    totalFields: number;
+    totalAreaHa: number;
+    totalAiCalls: number;
+  };
+  authBreakdown: {
+    supabase: number;
+    local: number;
+    demo: number;
+  };
+  metrics: {
+    aiAssistantCount: number;
+    aiDiagnoseCount: number;
+    aiTranscribeCount: number;
+    aiTtsCount: number;
+    weatherCount: number;
+    geocodeCount: number;
+    booksCount: number;
+  };
+  users: TrackedUserRecord[];
+  auditLogs: AuditLogEntry[];
+}
+
 export const CROP_NAMES: Record<CropType, string> = {
   wheat: 'Bug‘doy',
   cotton: 'Paxta',

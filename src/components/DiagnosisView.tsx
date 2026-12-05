@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { DiagnosisRecord, DiagnosisResult, Farm } from '../types';
 import { formatDate, uid } from '../lib/geo';
 import { imageToJpegBase64 } from '../lib/mediaDb';
+import { getClientId } from '../lib/telemetry';
 import { Camera, Upload, Trash2, AlertCircle, CheckCircle2 } from 'lucide-react';
 
 interface DiagnosisViewProps {
@@ -119,7 +120,10 @@ export const DiagnosisView: React.FC<DiagnosisViewProps> = ({
       const imageBase64 = await imageToJpegBase64(selectedFile);
       const res = await fetch('/api/ai/diagnose', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-client-id': getClientId(),
+        },
         body: JSON.stringify({
           imageBase64,
           mimeType: 'image/jpeg',

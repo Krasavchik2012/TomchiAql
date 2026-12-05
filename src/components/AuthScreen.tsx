@@ -1,16 +1,19 @@
 import React, { useState } from 'react';
-import { ShieldCheck, ArrowRight, Mic } from 'lucide-react';
+import { ShieldCheck, ArrowRight, Mic, Shield, X, Lock } from 'lucide-react';
 import { getSupabase } from '../lib/supabase';
+import { AdminSession } from '../types';
 
 interface AuthScreenProps {
   onStartDemo: () => void;
   onStartLocal: (name: string) => void;
+  onAdminAuthenticated: (session: AdminSession) => void;
   onNotify: (msg: string) => void;
 }
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
   onStartDemo,
   onStartLocal,
+  onAdminAuthenticated,
   onNotify,
 }) => {
   const [email, setEmail] = useState('');
@@ -20,7 +23,72 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [authError, setAuthError] = useState<string | null>(null);
   const [heroLoaded, setHeroLoaded] = useState(true);
 
+  // Admin panel modal state
+  const [showAdminModal, setShowAdminModal] = useState(false);
+  const [adminInitialized, setAdminInitialized] = useState<boolean | null>(null);
+  const [adminUsername, setAdminUsername] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [adminBusy, setAdminBusy] = useState(false);
+  const [adminError, setAdminError] = useState<string | null>(null);
+
   const sb = getSupabase();
+
+  async function openAdminModal() {
+    setShowAdminModal(true);
+    setAdminError(null);
+    setAdminUsername('');
+    setAdminPassword('');
+    setAdminInitialized(null);
+    try {
+      const res = await fetch('/api/admin/status');
+      const json = await res.json().catch(() => ({}));
+      setAdminInitialized(Boolean(json.initialized));
+    } catch {
+      setAdminInitialized(true);
+    }
+  }
+
+  async function handleAdminSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setAdminError(null);
+    const cleanUser = adminUsername.trim();
+    if (cleanUser.length < 3 || adminPassword.length < 6) {
+      setAdminError('Login kamida 3 ta belgi, parol esa kamida 6 ta belgidan iborat bo‘lishi kerak.');
+      return;
+    }
+
+    setAdminBusy(true);
+    try {
+      const endpoint =
+        adminInitialized === false ? '/api/admin/bootstrap' : '/api/admin/login';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: cleanUser,
+          password: adminPassword,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 409 && adminInitialized === false) {
+          setAdminInitialized(true);
+        }
+        throw new Error(json.error || 'Admin paneliga kirib bo‘lmadi.');
+      }
+
+      setShowAdminModal(false);
+      onAdminAuthenticated({
+        token: String(json.token),
+        username: String(json.username || cleanUser),
+        envManaged: Boolean(json.envManaged),
+      });
+    } catch (err) {
+      setAdminError(err instanceof Error ? err.message : 'Server bilan aloqada xatolik.');
+    } finally {
+      setAdminBusy(false);
+    }
+  }
 
   async function handleAuth(mode: 'login' | 'signup') {
     setAuthError(null);
@@ -134,7 +202,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
         <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center">
           <div className="max-w-md w-full mx-auto">
-            <h2 className="text-xl font-bold text-[#11261E] mb-1">Tizimga kirish</h2>
+            <div className="flex items-start justify-between gap-3 mb-1">
+              <h2 className="text-xl font-bold text-[#11261E]">Tizimga kirish</h2>
+              <button
+                type="button"
+                onClick={openAdminModal}
+                className="px-3 py-1.5 rounded-xl border border-[#DCE5DF] bg-[#F8FBF9] hover:bg-[#EAF4EE] text-xs font-semibold text-[#136F4E] flex items-center gap-1.5 shrink-0 transition-colors"
+              >
+                <Shield className="w-3.5 h-3.5" />
+                <span>Admin panel</span>
+              </button>
+            </div>
             <p className="text-sm text-[#5E7268] mb-6">
               Bulut hisobingizga kiring yoki tezkor namoyish / lokal rejimda ish boshlang.
             </p>
@@ -233,6 +311,112 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Admin Login / First-run Setup Modal */}
+      {showAdminModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setShowAdminModal(false)}
+        >
+          <div
+            className="w-full max-w-md bg-white border border-[#DCE5DF] rounded-2xl p-6 shadow-xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-xl bg-[#EBF6F0] text-[#136F4E] flex items-center justify-center shrink-0">
+                  <Lock className="w-4 h-4" />
+                </span>
+                <div>
+                  <h3 className="text-base font-bold text-[#11261E]">
+                    {adminInitialized === false
+                      ? 'Admin hisobini faollashtirish'
+                      : 'Admin paneliga kirish'}
+                  </h3>
+                  <p className="text-xs text-[#5E7268]">
+                    {adminInitialized === false
+                      ? 'Birinchi marta kirishda boshlang‘ich login va parolni o‘rnating'
+                      : 'Boshqaruv paneliga kirish uchun login va parolni kiriting'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAdminModal(false)}
+                className="p-1.5 rounded-lg text-[#5E7268] hover:bg-[#F0F5F2]"
+                aria-label="Yopish"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {adminError && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800">
+                {adminError}
+              </div>
+            )}
+
+            {adminInitialized === null ? (
+              <div className="py-6 text-center text-xs text-[#5E7268]">
+                Holat tekshirilmoqda…
+              </div>
+            ) : (
+              <form onSubmit={handleAdminSubmit} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-[#3C5349] mb-1.5">
+                    Admin logini
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    autoFocus
+                    value={adminUsername}
+                    onChange={(e) => setAdminUsername(e.target.value)}
+                    placeholder="Loginni kiriting"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#D4E0D9] text-sm focus:outline-none focus:border-[#136F4E]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#3C5349] mb-1.5">
+                    Parol
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    value={adminPassword}
+                    onChange={(e) => setAdminPassword(e.target.value)}
+                    placeholder="Parolni kiriting"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#D4E0D9] text-sm focus:outline-none focus:border-[#136F4E]"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminModal(false)}
+                    className="px-4 py-2 rounded-xl border border-[#DCE5DF] text-xs font-semibold text-[#3C5349] hover:bg-[#F5F9F6]"
+                  >
+                    Bekor qilish
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={adminBusy}
+                    className="px-4 py-2 rounded-xl bg-[#136F4E] hover:bg-[#0E573D] text-white text-xs font-semibold transition-colors disabled:opacity-50"
+                  >
+                    {adminBusy
+                      ? 'Tekshirilmoqda…'
+                      : adminInitialized === false
+                      ? 'Saqlash va kirish'
+                      : 'Kirish'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
+
