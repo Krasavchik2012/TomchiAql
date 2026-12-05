@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ShieldCheck, ArrowRight, Mic, Droplets } from 'lucide-react';
+import { ShieldCheck, ArrowRight, Mic } from 'lucide-react';
 import { getSupabase } from '../lib/supabase';
 
 interface AuthScreenProps {
@@ -88,18 +88,30 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           />
 
           <div className="relative z-10">
-            <div className="flex items-center gap-2.5 mb-8">
-              <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-xs border border-white/20 flex items-center justify-center">
-                <Droplets className="w-5 h-5 text-emerald-200" />
-              </div>
+            <div className="flex items-center gap-2.5 mb-6">
+              <img
+                src="/assets/aistudio/image_f4228bac.png"
+                alt="TOMCHIAQL belgisi"
+                referrerPolicy="no-referrer"
+                className="w-10 h-10 rounded-xl object-cover border border-white/25 shadow-sm"
+              />
               <span className="text-lg font-extrabold tracking-tight">TOMCHIAQL</span>
+            </div>
+
+            <div className="mb-6 rounded-xl overflow-hidden border border-white/20 bg-[#051E2C] shadow-md max-w-[270px]">
+              <img
+                src="/assets/aistudio/image_a8985376.png"
+                alt="TOMCHIAQL rasmiy emblemasi"
+                referrerPolicy="no-referrer"
+                className="w-full h-auto block"
+              />
             </div>
 
             <h1 className="text-2xl sm:text-3xl font-bold leading-tight mb-4">
               Fermerlar uchun raqamli agronomik platforma
             </h1>
             <p className="text-sm text-emerald-50/90 leading-relaxed mb-6">
-              Google Maps sun’iy yo‘ldosh xaritasi, sho‘r yuvish va NPK me’yorlari, suv tanqisligi
+              Sun’iy yo‘ldosh yer xaritasi, sho‘r yuvish va NPK me’yorlari, suv tanqisligi
               rejasi, subsidiya hisoblagichi hamda ovozli Gemini AI agronom bir joyda.
             </p>
           </div>

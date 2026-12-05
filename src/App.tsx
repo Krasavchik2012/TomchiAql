@@ -403,23 +403,12 @@ export default function App() {
             onClick={() => navigate('dashboard')}
             className="text-base font-extrabold tracking-tight text-[#11261E] whitespace-nowrap shrink-0 flex items-center gap-2.5"
           >
-            <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#136F4E] to-[#0D9488] text-white flex items-center justify-center shadow-xs">
-              <svg viewBox="0 0 24 24" className="w-4.5 h-4.5" fill="none" aria-hidden="true">
-                <path
-                  d="M12 2.5C12 2.5 5.5 10.1 5.5 14.5C5.5 18.09 8.41 21 12 21C15.59 21 18.5 18.09 18.5 14.5C18.5 10.1 12 2.5 12 2.5Z"
-                  fill="currentColor"
-                  fillOpacity="0.22"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                />
-                <path
-                  d="M12 17.5V11M12 14.2C12 12.6 13.4 11.4 15 11.2M12 15.2C12 13.7 10.7 12.6 9.2 12.4"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </span>
+            <img
+              src="/assets/aistudio/image_f4228bac.png"
+              alt="TOMCHIAQL belgisi"
+              referrerPolicy="no-referrer"
+              className="w-8 h-8 rounded-xl object-cover shadow-xs ring-1 ring-[#DCE5DF]"
+            />
             <span>TOMCHIAQL</span>
           </button>
         </div>

@@ -575,11 +575,17 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, "dist");
-    app.use(express.static(distPath));
-    app.get("*", (_req, res) => {
+    app.use(express.static(distPath, { index: false }));
+    app.get("*", (req, res) => {
       const indexFile = path.join(distPath, "index.html");
       if (fs.existsSync(indexFile)) {
-        res.sendFile(indexFile);
+        const forwardedProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim();
+        const proto = forwardedProto || req.protocol || "https";
+        const host = req.get("host");
+        const requestOrigin = host ? `${proto}://${host}` : process.env.APP_URL || "https://tomchiaql.onrender.com";
+        let html = fs.readFileSync(indexFile, "utf8");
+        html = html.replace(/https:\/\/tomchiaql\.onrender\.com/g, requestOrigin.replace(/\/$/, ""));
+        res.type("html").send(html);
       } else {
         res.status(404).send("Build files not found.");
       }
