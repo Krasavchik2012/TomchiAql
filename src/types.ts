@@ -1,0 +1,342 @@
+export type CropType =
+  | 'wheat'
+  | 'cotton'
+  | 'maize'
+  | 'tomato'
+  | 'rice'
+  | 'orchard'
+  | 'other';
+
+export type GrowthStage = 'initial' | 'development' | 'mid' | 'late';
+
+export type ViewId =
+  | 'dashboard'
+  | 'farms'
+  | 'fields'
+  | 'map'
+  | 'sensors'
+  | 'irrigation'
+  | 'planner'
+  | 'deficit'
+  | 'agronomy'
+  | 'economics'
+  | 'impact'
+  | 'weather'
+  | 'monitor'
+  | 'diagnosis'
+  | 'assistant'
+  | 'library'
+  | 'learning'
+  | 'reports'
+  | 'settings';
+
+export interface GeoPolygon {
+  type: 'Polygon' | 'MultiPolygon';
+  coordinates: number[][][] | number[][][][];
+}
+
+export interface Farm {
+  id: string;
+  name: string;
+  location: string;
+  lat: number;
+  lon: number;
+  createdAt: string;
+}
+
+export interface Field {
+  id: string;
+  farmId: string;
+  name: string;
+  crop: CropType;
+  area: number;
+  geometry: GeoPolygon | null;
+  createdAt: string;
+}
+
+export interface SensorReading {
+  id: string;
+  farmId: string;
+  fieldId: string;
+  moisture: number;
+  soilTemp: number;
+  createdAt: string;
+  source: 'manual' | 'demo-example';
+}
+
+export interface IrrigationSchedule {
+  id: string;
+  farmId: string;
+  fieldId: string;
+  mm: number;
+  liters: number;
+  when: string;
+  status: 'planned' | 'done';
+}
+
+export interface WaterLog {
+  id: string;
+  farmId: string;
+  fieldId: string;
+  liters: number;
+  date: string;
+  source: string;
+}
+
+export interface CalcRun {
+  id: string;
+  farmId: string;
+  fieldId: string;
+  fieldName: string;
+  crop: CropType;
+  area: number;
+  et0: number;
+  kc: number;
+  rain: number;
+  efficiency: number;
+  etc: number;
+  net: number;
+  grossMm: number;
+  volumeM3: number;
+  liters: number;
+  baselineM3: number | null;
+  potentialSavingM3: number | null;
+  deltaM3: number | null;
+  createdAt: string;
+  isDemo?: boolean;
+}
+
+export interface Observation {
+  id: string;
+  farmId: string;
+  fieldId: string;
+  note: string;
+  createdAt: string;
+  mediaKey: string | null;
+  mediaName: string;
+  mediaType: string;
+}
+
+export interface DiagnosisResult {
+  summaryTitle: string;
+  visualObservations: string;
+  possibleCauses: string[];
+  safeActions: string[];
+  confidenceNote: string;
+  agronomistWarning: string;
+}
+
+export interface DiagnosisRecord {
+  id: string;
+  farmId: string;
+  crop: string;
+  symptoms: string;
+  summary: string;
+  structured?: DiagnosisResult;
+  createdAt: string;
+}
+
+export type SoilTexture = 'sandy' | 'loam' | 'clay';
+export type FertilityLevel = 'low' | 'medium' | 'high';
+
+export interface SalinityRecord {
+  id: string;
+  farmId: string;
+  fieldId: string;
+  fieldName: string;
+  crop: CropType;
+  area: number;
+  ecDsM: number;
+  texture: SoilTexture;
+  groundwaterDepthM: number;
+  leachNormM3PerHa: number;
+  totalLeachM3: number;
+  cycles: number;
+  salinityLabel: string;
+  createdAt: string;
+}
+
+export interface NpkRecord {
+  id: string;
+  farmId: string;
+  fieldId: string;
+  fieldName: string;
+  crop: CropType;
+  area: number;
+  stage: GrowthStage;
+  targetYieldTPerHa: number;
+  fertigation: boolean;
+  pureNPerHa: number;
+  purePPerHa: number;
+  pureKPerHa: number;
+  totalUreaKg: number;
+  totalAmmophosKg: number;
+  totalPotashKg: number;
+  createdAt: string;
+}
+
+export interface WaterRotation {
+  id: string;
+  farmId: string;
+  canalName: string;
+  intervalDays: number;
+  nextTurnDate: string;
+  limitPercent: number;
+  notes: string;
+  createdAt: string;
+}
+
+export interface EconomicPlan {
+  id: string;
+  farmId: string;
+  fieldId: string;
+  fieldName: string;
+  crop: CropType;
+  area: number;
+  targetYieldTPerHa: number;
+  marketPricePerKg: number;
+  totalCostUzs: number;
+  revenueUzs: number;
+  netProfitUzs: number;
+  subsidyUzs: number;
+  roiMonths: number | null;
+  createdAt: string;
+}
+
+export interface UserProfile {
+  name: string;
+  role: 'admin' | 'manager' | 'viewer';
+}
+
+export interface WorkspaceData {
+  farms: Farm[];
+  fields: Field[];
+  sensors: SensorReading[];
+  schedules: IrrigationSchedule[];
+  waterLogs: WaterLog[];
+  calcRuns: CalcRun[];
+  observations: Observation[];
+  diagnoses: DiagnosisRecord[];
+  salinityRecords: SalinityRecord[];
+  npkRecords: NpkRecord[];
+  waterRotations: WaterRotation[];
+  economicPlans: EconomicPlan[];
+  profile: UserProfile;
+  selectedFarmId: string | null;
+}
+
+export interface WeatherResponse {
+  current: {
+    temperature_2m: number;
+    relative_humidity_2m: number;
+    precipitation: number;
+    wind_speed_10m: number;
+    weather_code?: number;
+  };
+  hourly?: {
+    time?: string[];
+    temperature_2m?: number[];
+    relative_humidity_2m?: number[];
+    wind_speed_10m?: number[];
+  };
+  daily?: {
+    time?: string[];
+    temperature_2m_max?: number[];
+    temperature_2m_min?: number[];
+    precipitation_probability_max?: number[];
+    precipitation_sum?: number[];
+    wind_speed_10m_max?: number[];
+    et0_fao_evapotranspiration?: number[];
+  };
+}
+
+export interface BookItem {
+  id: string;
+  title: string;
+  authors: string[];
+  publishedDate: string;
+  description: string;
+  thumbnail: string | null;
+  pdfLink: string | null;
+  previewLink: string | null;
+  buyLink: string | null;
+  source: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  createdAt: string;
+  isError?: boolean;
+}
+
+export const CROP_NAMES: Record<CropType, string> = {
+  wheat: 'Bug‘doy',
+  cotton: 'Paxta',
+  maize: 'Makkajo‘xori',
+  tomato: 'Pomidor',
+  rice: 'Sholi',
+  orchard: 'Bog‘',
+  other: 'Boshqa',
+};
+
+export const CROP_NEED: Record<CropType, number> = {
+  wheat: 3.5,
+  cotton: 5,
+  maize: 4,
+  tomato: 4.5,
+  rice: 7,
+  orchard: 4,
+  other: 4,
+};
+
+export const CROP_KC: Record<CropType, number> = {
+  wheat: 1.15,
+  cotton: 1.15,
+  maize: 1.2,
+  tomato: 1.15,
+  rice: 1.2,
+  orchard: 0.9,
+  other: 1.0,
+};
+
+export const CROP_STAGE_KC: Record<CropType, Record<GrowthStage, number>> = {
+  wheat: { initial: 0.35, development: 0.75, mid: 1.15, late: 0.45 },
+  cotton: { initial: 0.35, development: 0.75, mid: 1.15, late: 0.7 },
+  maize: { initial: 0.3, development: 0.8, mid: 1.2, late: 0.6 },
+  tomato: { initial: 0.6, development: 0.88, mid: 1.15, late: 0.8 },
+  rice: { initial: 1.05, development: 1.12, mid: 1.2, late: 0.9 },
+  orchard: { initial: 0.5, development: 0.75, mid: 0.95, late: 0.7 },
+  other: { initial: 0.45, development: 0.75, mid: 1.0, late: 0.65 },
+};
+
+export const GROWTH_STAGE_LABELS: Record<GrowthStage, string> = {
+  initial: 'Boshlang‘ich (unib chiqish)',
+  development: 'Rivojlanish bosqichi',
+  mid: 'O‘rta mavsum (gullash / pishish)',
+  late: 'Yakuniy bosqich',
+};
+
+export const IRRIGATION_METHODS = [
+  { id: 'drip', label: 'Tomchilatib sug‘orish (90%)', efficiency: 90 },
+  { id: 'sprinkler', label: 'Yomg‘irlatib sug‘orish (75%)', efficiency: 75 },
+  { id: 'furrow', label: 'Egatlab / ariq usuli (55%)', efficiency: 55 },
+  { id: 'custom', label: 'Maxsus samaradorlik (%)', efficiency: 70 },
+];
+
+export const UZ_REGIONS = [
+  { name: 'Toshkent', lat: 41.2995, lon: 69.2401 },
+  { name: 'Samarqand', lat: 39.6542, lon: 66.9597 },
+  { name: 'Farg‘ona', lat: 40.3864, lon: 71.7864 },
+  { name: 'Andijon', lat: 40.7821, lon: 72.3442 },
+  { name: 'Namangan', lat: 40.9983, lon: 71.6726 },
+  { name: 'Buxoro', lat: 39.7747, lon: 64.4286 },
+  { name: 'Qashqadaryo (Qarshi)', lat: 38.8606, lon: 65.7891 },
+  { name: 'Surxondaryo (Termiz)', lat: 37.2242, lon: 67.2783 },
+  { name: 'Xorazm (Urganch)', lat: 41.55, lon: 60.6333 },
+  { name: 'Jizzax', lat: 40.1158, lon: 67.8422 },
+  { name: 'Sirdaryo (Guliston)', lat: 40.4897, lon: 68.7842 },
+  { name: 'Navoiy', lat: 40.0844, lon: 65.3792 },
+  { name: 'Qoraqalpog‘iston (Nukus)', lat: 42.4531, lon: 59.6103 },
+];

@@ -1,0 +1,6 @@
+{
+  "name": "TOMCHIAQL",
+  "description": "Fermerlar uchun raqamli agronomik platforma: dalalar xaritasi, aqlli suv hisoblagich, ob-havo, foto/video kuzatuv va Gemini AI agronomik yordamchi.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
