@@ -4,6 +4,8 @@ import {
   Ban,
   Bot,
   CheckCircle2,
+  Copy,
+  Database,
   KeyRound,
   LogOut,
   MapPin,
@@ -275,6 +277,44 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     }
   }
 
+  const [recheckingStorage, setRecheckingStorage] = useState(false);
+
+  const ADMIN_TABLE_SQL = `CREATE TABLE IF NOT EXISTS public.tomchiaql_admin_state (
+  id text PRIMARY KEY,
+  state jsonb NOT NULL DEFAULT '{}'::jsonb,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.tomchiaql_admin_state ENABLE ROW LEVEL SECURITY;`;
+
+  async function handleCopySql() {
+    try {
+      await navigator.clipboard.writeText(ADMIN_TABLE_SQL);
+      onNotify('SQL buyruq nusxalandi.');
+    } catch {
+      onNotify('Nusxalab bo‘lmadi, matnni qo‘lda belgilang.');
+    }
+  }
+
+  async function handleRecheckStorage() {
+    setRecheckingStorage(true);
+    try {
+      const res = await fetch('/api/admin/storage/recheck', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${session.token}` },
+      });
+      if (res.status === 401) {
+        onLogout();
+        return;
+      }
+      await fetchOverview();
+      onNotify('Baza ulanishi qayta tekshirildi.');
+    } catch {
+      onNotify('Baza tekshiruvida xatolik.');
+    } finally {
+      setRecheckingStorage(false);
+    }
+  }
+
   const filteredUsers = useMemo(() => {
     const users = overview?.users ?? [];
     const q = searchQuery.trim().toLowerCase();
@@ -374,6 +414,74 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           {error && (
             <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800">
               {error}
+            </div>
+          )}
+
+          {/* Storage / Supabase Sync Status */}
+          {overview && (
+            <div
+              className={`rounded-2xl border p-4 sm:p-5 ${
+                overview.storageMode === 'supabase'
+                  ? 'bg-[#EBF6F0] border-[#C5E2D1]'
+                  : 'bg-amber-50/70 border-amber-200'
+              }`}
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <span
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      overview.storageMode === 'supabase'
+                        ? 'bg-[#136F4E] text-white'
+                        : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    <Database className="w-4 h-4" />
+                  </span>
+                  <div className="space-y-1">
+                    <div className="text-sm font-bold text-[#11261E]">
+                      {overview.storageMode === 'supabase'
+                        ? 'Supabase bulut bazasiga ulangan'
+                        : overview.storageMode === 'supabase_needs_table'
+                        ? 'Supabase kaliti topildi — jadval yaratish kutilmoqda'
+                        : 'Hozircha server xotirasida saqlanmoqda (Supabase kaliti kiritilmagan)'}
+                    </div>
+                    <p className="text-xs text-[#4C6257] leading-relaxed">
+                      {overview.storageMode === 'supabase'
+                        ? `Admin statistikasi, bloklashlar va harakatlar jurnali doimiy ravishda Supabase bazasida saqlanmoqda (ro‘yxatdan o‘tgan Supabase hisoblari: ${overview.supabaseRegisteredUsers} ta).`
+                        : overview.storageMode === 'supabase_needs_table'
+                        ? 'Supabase SQL Editor bo‘limida quyidagi SQL buyruqni bir marta ishga tushiring va “Qayta tekshirish” tugmasini bosing.'
+                        : 'Doimiy saqlash uchun Render Environment Variables bo‘limiga SUPABASE_SERVICE_ROLE_KEY qo‘shing va Supabase SQL Editor’da quyidagi jadvalni yarating.'}
+                    </p>
+                  </div>
+                </div>
+
+                {overview.storageMode !== 'supabase' && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleCopySql}
+                      className="px-3 py-1.5 rounded-xl bg-white border border-amber-300 hover:bg-amber-50 text-xs font-semibold text-amber-900 flex items-center gap-1.5"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>SQL nusxalash</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={recheckingStorage}
+                      onClick={handleRecheckStorage}
+                      className="px-3 py-1.5 rounded-xl bg-[#136F4E] hover:bg-[#0E573D] text-white text-xs font-semibold disabled:opacity-50"
+                    >
+                      {recheckingStorage ? 'Tekshirilmoqda…' : 'Qayta tekshirish'}
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {overview.storageMode !== 'supabase' && (
+                <pre className="mt-3 p-3 rounded-xl bg-[#11261E] text-emerald-100 text-[11px] overflow-x-auto leading-relaxed">
+                  {ADMIN_TABLE_SQL}
+                </pre>
+              )}
             </div>
           )}
 

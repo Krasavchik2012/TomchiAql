@@ -279,6 +279,7 @@ export interface AdminSession {
 
 export interface TrackedUserRecord {
   clientId: string;
+  supabaseUserId?: string;
   displayName: string;
   email: string;
   authMode: 'demo' | 'local' | 'supabase';
@@ -303,9 +304,13 @@ export interface AuditLogEntry {
   createdAt: string;
 }
 
+export type AdminStorageMode = 'supabase' | 'supabase_needs_table' | 'local_file';
+
 export interface AdminOverviewData {
   username: string;
   envManaged: boolean;
+  storageMode: AdminStorageMode;
+  supabaseRegisteredUsers: number;
   kpis: {
     totalUsers: number;
     onlineUsers: number;

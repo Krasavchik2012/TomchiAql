@@ -391,6 +391,7 @@ export default function App() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             clientId: getClientId(),
+            supabaseUserId: supaUser?.id || '',
             displayName: data.profile.name || 'Fermer',
             email: supaUser?.email || '',
             authMode,
@@ -429,6 +430,7 @@ export default function App() {
     data.fields.length,
     totalAreaHa,
     view,
+    supaUser?.id,
     supaUser?.email,
   ]);
 

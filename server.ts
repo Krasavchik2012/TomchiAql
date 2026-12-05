@@ -4,6 +4,7 @@ import path from "path";
 import crypto from "crypto";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
+import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 
 dotenv.config();
@@ -134,6 +135,7 @@ interface AdminCredentialRecord {
 
 interface TrackedUserRecord {
   clientId: string;
+  supabaseUserId?: string;
   displayName: string;
   email: string;
   authMode: ClientAuthMode;
@@ -215,6 +217,107 @@ function loadPlatformStore(): PlatformStore {
   }
 }
 
+type StorageMode = "supabase" | "supabase_needs_table" | "local_file";
+
+const SUPABASE_URL =
+  String(process.env.SUPABASE_URL ?? "").trim() || "https://uunhkbouyuvkxfziifyd.supabase.co";
+const SUPABASE_SERVICE_ROLE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY ?? "").trim();
+
+const supabaseAdmin: SupabaseClient | null =
+  SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY
+    ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      })
+    : null;
+
+function isMissingTableError(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  const code = String(err.code || "");
+  const msg = String(err.message || "").toLowerCase();
+  return (
+    code === "42P01" ||
+    code === "PGRST205" ||
+    msg.includes("does not exist") ||
+    msg.includes("could not find the table")
+  );
+}
+
+let storageMode: StorageMode = supabaseAdmin ? "supabase" : "local_file";
+
+async function loadInitialPlatformStore(): Promise<PlatformStore> {
+  const localStore = loadPlatformStore();
+  if (!supabaseAdmin) {
+    storageMode = "local_file";
+    return localStore;
+  }
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("tomchiaql_admin_state")
+      .select("state")
+      .eq("id", "primary")
+      .maybeSingle();
+
+    if (error) {
+      if (isMissingTableError(error)) {
+        storageMode = "supabase_needs_table";
+        console.warn("[store] Supabase table tomchiaql_admin_state not created yet; using local fallback.");
+      } else {
+        storageMode = "local_file";
+        console.warn("[store] Supabase read error, using local fallback:", error.message);
+      }
+      return localStore;
+    }
+
+    storageMode = "supabase";
+    if (data?.state && typeof data.state === "object") {
+      const parsed = data.state as Partial<PlatformStore>;
+      const defaults = createDefaultStore();
+      return {
+        admin: parsed.admin && parsed.admin.username && parsed.admin.passwordHash ? parsed.admin : localStore.admin,
+        users: {
+          ...localStore.users,
+          ...(parsed.users && typeof parsed.users === "object" ? parsed.users : {}),
+        },
+        metrics: { ...defaults.metrics, ...(parsed.metrics ?? {}) },
+        auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs.slice(0, 100) : localStore.auditLogs,
+      };
+    }
+
+    // Table exists and is empty: seed from localStore if anything exists
+    await pushStoreToSupabase(localStore);
+    return localStore;
+  } catch (err) {
+    console.warn("[store] Supabase init exception, using local fallback:", err);
+    return localStore;
+  }
+}
+
+async function pushStoreToSupabase(store: PlatformStore): Promise<void> {
+  if (!supabaseAdmin) return;
+  try {
+    const { error } = await supabaseAdmin.from("tomchiaql_admin_state").upsert(
+      {
+        id: "primary",
+        state: store,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" }
+    );
+    if (error) {
+      if (isMissingTableError(error)) {
+        storageMode = "supabase_needs_table";
+      } else {
+        console.warn("[store] Supabase upsert warning:", error.message);
+      }
+    } else {
+      storageMode = "supabase";
+    }
+  } catch (err) {
+    console.warn("[store] Supabase upsert exception:", err);
+  }
+}
+
 let storeWriteTimer: NodeJS.Timeout | null = null;
 function writePlatformStoreSync(store: PlatformStore) {
   try {
@@ -225,6 +328,7 @@ function writePlatformStoreSync(store: PlatformStore) {
   } catch (err) {
     console.error("[store] Failed to persist platform_store.json:", err);
   }
+  void pushStoreToSupabase(store);
 }
 
 function schedulePlatformStoreWrite(store: PlatformStore) {
@@ -280,7 +384,7 @@ async function startServer() {
 
   app.use(express.json({ limit: "15mb" }));
 
-  const store = loadPlatformStore();
+  const store = await loadInitialPlatformStore();
 
   // If ADMIN_USERNAME and ADMIN_PASSWORD env vars are provided, load them into runtime credential state
   const envUser = String(process.env.ADMIN_USERNAME ?? "").trim();
@@ -382,7 +486,11 @@ async function startServer() {
 
   function enforceNotBlocked(req: express.Request, res: express.Response): boolean {
     const clientId = String(req.headers["x-client-id"] || "").trim();
-    if (clientId && store.users[clientId]?.status === "blocked") {
+    const userRec = clientId ? store.users[clientId] : undefined;
+    const linkedSupa = userRec?.supabaseUserId
+      ? store.users[`supa_${userRec.supabaseUserId}`]
+      : undefined;
+    if (userRec?.status === "blocked" || linkedSupa?.status === "blocked") {
       res.status(403).json({
         error: "Sizning kirish huquqingiz administrator tomonidan vaqtincha cheklangan.",
       });
@@ -414,6 +522,7 @@ async function startServer() {
 
     const displayName = String(body.displayName ?? "Fermer").trim().slice(0, 60) || "Fermer";
     const email = String(body.email ?? "").trim().slice(0, 100);
+    const supabaseUserId = String(body.supabaseUserId ?? "").trim().slice(0, 80);
     const farmCount = Math.max(0, Math.min(500, Math.round(Number(body.farmCount) || 0)));
     const fieldCount = Math.max(0, Math.min(5000, Math.round(Number(body.fieldCount) || 0)));
     const totalAreaHa = Math.max(0, Math.min(1000000, Number(Number(body.totalAreaHa || 0).toFixed(2))));
@@ -425,6 +534,7 @@ async function startServer() {
     if (existing) {
       existing.displayName = displayName;
       if (email) existing.email = email;
+      if (supabaseUserId) existing.supabaseUserId = supabaseUserId;
       existing.authMode = authMode;
       existing.farmCount = farmCount;
       existing.fieldCount = fieldCount;
@@ -436,6 +546,7 @@ async function startServer() {
     } else {
       store.users[clientId] = {
         clientId,
+        ...(supabaseUserId ? { supabaseUserId } : {}),
         displayName,
         email,
         authMode,
@@ -452,11 +563,19 @@ async function startServer() {
       };
     }
 
+    // Check if either this clientId or linked Supabase user record was blocked
+    const supaEntry = supabaseUserId ? store.users[`supa_${supabaseUserId}`] : undefined;
+    const effectiveStatus: TrackedUserStatus =
+      store.users[clientId]?.status === "blocked" || supaEntry?.status === "blocked"
+        ? "blocked"
+        : "active";
+    const effectiveNote =
+      store.users[clientId]?.adminNote || supaEntry?.adminNote || "";
+
     schedulePlatformStoreWrite(store);
-    const current = store.users[clientId];
     return res.json({
-      status: current.status,
-      note: current.adminNote,
+      status: effectiveStatus,
+      note: effectiveNote,
     });
   });
 
@@ -605,8 +724,90 @@ async function startServer() {
     });
   });
 
+  // Recheck Supabase storage connection/table
+  app.post("/api/admin/storage/recheck", requireAdmin, async (_req, res) => {
+    if (!supabaseAdmin) {
+      storageMode = "local_file";
+      return res.json({ storageMode });
+    }
+    await pushStoreToSupabase(store);
+    return res.json({ storageMode });
+  });
+
   // Admin overview & analytics
-  app.get("/api/admin/overview", requireAdmin, (_req, res) => {
+  app.get("/api/admin/overview", requireAdmin, async (_req, res) => {
+    let supabaseRegisteredUsers = 0;
+
+    // If Supabase service role is configured, sync registered Auth users & saved cloud workspaces
+    if (supabaseAdmin) {
+      try {
+        const [{ data: authList }, { data: workspaces }] = await Promise.all([
+          supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 200 }),
+          supabaseAdmin.from("tomchiaql_workspaces").select("user_id, workspace, updated_at"),
+        ]);
+
+        const workspaceMap = new Map<string, { farms: number; fields: number; area: number; updatedAt: string; name: string }>();
+        if (Array.isArray(workspaces)) {
+          for (const row of workspaces as Array<{ user_id: string; workspace?: Record<string, any>; updated_at?: string }>) {
+            const ws = row.workspace || {};
+            const farms = Array.isArray(ws.farms) ? ws.farms.length : 0;
+            const fieldsArr = Array.isArray(ws.fields) ? ws.fields : [];
+            const area = Number(
+              fieldsArr.reduce((sum: number, f: Record<string, any>) => sum + (Number(f?.area) || 0), 0).toFixed(2)
+            );
+            workspaceMap.set(row.user_id, {
+              farms,
+              fields: fieldsArr.length,
+              area,
+              updatedAt: row.updated_at || "",
+              name: String(ws.profile?.name || ""),
+            });
+          }
+        }
+
+        const supaUsers = authList?.users ?? [];
+        supabaseRegisteredUsers = supaUsers.length;
+        let storeDirty = false;
+
+        for (const su of supaUsers) {
+          const alreadyTracked = Object.values(store.users).some(
+            (u) => u.supabaseUserId === su.id || (su.email && u.email && u.email.toLowerCase() === su.email.toLowerCase())
+          );
+          const wsInfo = workspaceMap.get(su.id);
+          if (!alreadyTracked) {
+            const key = `supa_${su.id}`;
+            store.users[key] = {
+              clientId: key,
+              supabaseUserId: su.id,
+              displayName:
+                wsInfo?.name ||
+                String(su.user_metadata?.full_name || "").trim() ||
+                (su.email ? su.email.split("@")[0] : "Fermer"),
+              email: su.email || "",
+              authMode: "supabase",
+              farmCount: wsInfo?.farms ?? 0,
+              fieldCount: wsInfo?.fields ?? 0,
+              totalAreaHa: wsInfo?.area ?? 0,
+              lastView: "dashboard",
+              deviceLabel: "Supabase hisobi",
+              firstSeenAt: su.created_at || new Date().toISOString(),
+              lastSeenAt: su.last_sign_in_at || wsInfo?.updatedAt || su.created_at || new Date().toISOString(),
+              heartbeatCount: 1,
+              status: "active",
+              adminNote: "",
+            };
+            storeDirty = true;
+          }
+        }
+
+        if (storeDirty) {
+          schedulePlatformStoreWrite(store);
+        }
+      } catch (err) {
+        console.warn("[admin] Supabase users sync skipped:", err);
+      }
+    }
+
     const now = Date.now();
     const fiveMinAgo = now - 5 * 60 * 1000;
     const oneDayAgo = now - 24 * 60 * 60 * 1000;
@@ -638,6 +839,8 @@ async function startServer() {
     return res.json({
       username: activeAdmin?.username || String(res.locals.adminUsername || "admin"),
       envManaged,
+      storageMode,
+      supabaseRegisteredUsers,
       kpis: {
         totalUsers: usersList.length,
         onlineUsers,
