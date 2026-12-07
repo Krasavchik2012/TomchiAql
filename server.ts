@@ -220,7 +220,7 @@ function loadPlatformStore(): PlatformStore {
 type StorageMode = "supabase" | "supabase_needs_table" | "local_file";
 
 const SUPABASE_URL =
-  String(process.env.SUPABASE_URL ?? "").trim() || "https://uunhkbouyuvkxfziifyd.supabase.co";
+  String(process.env.SUPABASE_URL ?? "").trim() || "https://hpdghlyntmwsnfsbnovy.supabase.co";
 const SUPABASE_SERVICE_ROLE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY ?? "").trim();
 
 const supabaseAdmin: SupabaseClient | null =

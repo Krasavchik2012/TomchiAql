@@ -1,9 +1,9 @@
 import { createClient, SupabaseClient, User } from '@supabase/supabase-js';
 import { WorkspaceData } from '../types';
 
-export const SUPABASE_URL = 'https://uunhkbouyuvkxfziifyd.supabase.co';
+export const SUPABASE_URL = 'https://hpdghlyntmwsnfsbnovy.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY =
-  'sb_publishable_5Fc4UFnikOlqCJu1rRl5gg_R8h2u14h';
+  'sb_publishable_ryy4C5srKRJFscJP4w60eA_Et_2P2Nc';
 
 let client: SupabaseClient | null = null;
 

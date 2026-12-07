@@ -279,7 +279,21 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
   const [recheckingStorage, setRecheckingStorage] = useState(false);
 
-  const ADMIN_TABLE_SQL = `CREATE TABLE IF NOT EXISTS public.tomchiaql_admin_state (
+  const ADMIN_TABLE_SQL = `CREATE TABLE IF NOT EXISTS public.tomchiaql_workspaces (
+  user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  workspace jsonb NOT NULL DEFAULT '{}'::jsonb,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.tomchiaql_workspaces ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can manage own workspace" ON public.tomchiaql_workspaces;
+CREATE POLICY "Users can manage own workspace"
+  ON public.tomchiaql_workspaces
+  FOR ALL
+  USING (auth.uid() = user_id)
+  WITH CHECK (auth.uid() = user_id);
+
+CREATE TABLE IF NOT EXISTS public.tomchiaql_admin_state (
   id text PRIMARY KEY,
   state jsonb NOT NULL DEFAULT '{}'::jsonb,
   updated_at timestamptz NOT NULL DEFAULT now()
