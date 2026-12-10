@@ -46,6 +46,7 @@ import { WeatherView } from './components/WeatherView';
 import { MonitorView } from './components/MonitorView';
 import { DiagnosisView } from './components/DiagnosisView';
 import { AssistantView } from './components/AssistantView';
+import { ChatView } from './components/ChatView';
 import { LibraryView } from './components/LibraryView';
 import { LearningView } from './components/LearningView';
 import { ReportsView, SettingsView } from './components/ReportsAndSettings';
@@ -65,6 +66,7 @@ import {
   Camera,
   ScanSearch,
   Bot,
+  MessageSquare,
   BookOpen,
   GraduationCap,
   FileSpreadsheet,
@@ -194,6 +196,13 @@ const NAV_GROUPS: {
         iconActiveTile: 'bg-[#136F4E] text-white',
       },
       {
+        id: 'chat',
+        title: 'Shaxsiy chat',
+        icon: MessageSquare,
+        iconTile: 'bg-emerald-100 text-emerald-700',
+        iconActiveTile: 'bg-[#136F4E] text-white',
+      },
+      {
         id: 'diagnosis',
         title: 'AI kasallik tahlili',
         icon: ScanSearch,
@@ -247,6 +256,7 @@ const NAV_GROUPS: {
 export default function App() {
   const [authMode, setAuthMode] = useState<AuthMode>('signed_out');
   const [supaUser, setSupaUser] = useState<User | null>(null);
+  const [supaAccessToken, setSupaAccessToken] = useState<string | null>(null);
   const [data, setData] = useState<WorkspaceData>(() => createEmptyWorkspace());
   const [view, setView] = useState<ViewId>('dashboard');
   const [weather, setWeather] = useState<WeatherResponse | null>(null);
@@ -277,6 +287,7 @@ export default function App() {
     sb.auth.getSession().then(async ({ data: sessionData }) => {
       if (!mounted) return;
       const user = sessionData.session?.user ?? null;
+      setSupaAccessToken(sessionData.session?.access_token ?? null);
       if (user) {
         setSupaUser(user);
         setAuthMode('supabase');
@@ -289,6 +300,7 @@ export default function App() {
       if (!mounted) return;
       const user = session?.user ?? null;
       setSupaUser(user);
+      setSupaAccessToken(session?.access_token ?? null);
       if (user) {
         setAuthMode('supabase');
         const loaded = await loadWorkspace('supabase', user);
@@ -353,6 +365,7 @@ export default function App() {
     }
     setAuthMode('signed_out');
     setSupaUser(null);
+    setSupaAccessToken(null);
     setData(createEmptyWorkspace());
     setWeather(null);
     setMobileMenuOpen(false);
@@ -1046,6 +1059,15 @@ export default function App() {
                 weather={weather}
                 salinityRecords={data.salinityRecords}
                 waterRotations={data.waterRotations}
+              />
+            )}
+
+            {view === 'chat' && (
+              <ChatView
+                authMode={authMode}
+                displayName={data.profile.name}
+                supabaseAccessToken={supaAccessToken}
+                onNotify={notify}
               />
             )}
 

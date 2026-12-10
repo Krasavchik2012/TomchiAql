@@ -25,6 +25,7 @@ export type ViewId =
   | 'monitor'
   | 'diagnosis'
   | 'assistant'
+  | 'chat'
   | 'library'
   | 'learning'
   | 'reports'
@@ -337,6 +338,28 @@ export interface AdminOverviewData {
   };
   users: TrackedUserRecord[];
   auditLogs: AuditLogEntry[];
+}
+
+export interface DirectChatPeer {
+  peerId: string;
+  shortCode: string;
+  displayName: string;
+  authMode: 'demo' | 'local' | 'supabase';
+  online: boolean;
+  lastSeenAt: string;
+  lastMessage: string;
+  lastMessageAt: string | null;
+  unreadCount: number;
+}
+
+export interface DirectMessage {
+  id: string;
+  conversationKey: string;
+  senderId: string;
+  recipientId: string;
+  text: string;
+  createdAt: string;
+  readAt: string | null;
 }
 
 export const CROP_NAMES: Record<CropType, string> = {

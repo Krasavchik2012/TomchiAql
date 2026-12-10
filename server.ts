@@ -1,10 +1,12 @@
 import express from "express";
 import fs from "fs";
 import path from "path";
+import http from "http";
 import crypto from "crypto";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
-import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { WebSocketServer, WebSocket } from "ws";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 
 dotenv.config();
@@ -170,11 +172,23 @@ interface PlatformMetrics {
   booksCount: number;
 }
 
+interface DirectMessageRecord {
+  id: string;
+  conversationKey: string;
+  senderId: string;
+  recipientId: string;
+  text: string;
+  createdAt: string;
+  readAt: string | null;
+}
+
 interface PlatformStore {
   admin: AdminCredentialRecord | null;
   users: Record<string, TrackedUserRecord>;
   metrics: PlatformMetrics;
   auditLogs: AuditLogEntry[];
+  directMessages: Record<string, DirectMessageRecord[]>;
+  chatSecrets: Record<string, string>;
 }
 
 const DATA_DIR = path.resolve(__dirname, ".data");
@@ -194,6 +208,8 @@ function createDefaultStore(): PlatformStore {
       booksCount: 0,
     },
     auditLogs: [],
+    directMessages: {},
+    chatSecrets: {},
   };
 }
 
@@ -210,6 +226,14 @@ function loadPlatformStore(): PlatformStore {
       users: parsed.users && typeof parsed.users === "object" ? parsed.users : {},
       metrics: { ...defaults.metrics, ...(parsed.metrics ?? {}) },
       auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs.slice(0, 100) : [],
+      directMessages:
+        parsed.directMessages && typeof parsed.directMessages === "object"
+          ? parsed.directMessages
+          : {},
+      chatSecrets:
+        parsed.chatSecrets && typeof parsed.chatSecrets === "object"
+          ? parsed.chatSecrets
+          : {},
     };
   } catch (err) {
     console.warn("[store] Failed to load platform_store.json, starting fresh:", err);
@@ -252,11 +276,15 @@ async function loadInitialPlatformStore(): Promise<PlatformStore> {
   }
 
   try {
-    const { data, error } = await supabaseAdmin
+    const queryPromise = supabaseAdmin
       .from("tomchiaql_admin_state")
       .select("state")
       .eq("id", "primary")
       .maybeSingle();
+    const timeoutPromise = new Promise<{ data: null; error: { message: string } }>((resolve) =>
+      setTimeout(() => resolve({ data: null, error: { message: "Supabase startup check timeout" } }), 2500)
+    );
+    const { data, error } = await Promise.race([queryPromise, timeoutPromise]);
 
     if (error) {
       if (isMissingTableError(error)) {
@@ -281,6 +309,14 @@ async function loadInitialPlatformStore(): Promise<PlatformStore> {
         },
         metrics: { ...defaults.metrics, ...(parsed.metrics ?? {}) },
         auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs.slice(0, 100) : localStore.auditLogs,
+        directMessages:
+          parsed.directMessages && typeof parsed.directMessages === "object"
+            ? parsed.directMessages
+            : localStore.directMessages,
+        chatSecrets:
+          parsed.chatSecrets && typeof parsed.chatSecrets === "object"
+            ? { ...localStore.chatSecrets, ...parsed.chatSecrets }
+            : localStore.chatSecrets,
       };
     }
 
@@ -380,7 +416,17 @@ function getClientIp(req: express.Request): string {
 
 async function startServer() {
   const app = express();
-  const port = Number(process.env.PORT) || 3000;
+  const portArgIdx = process.argv.indexOf("--port");
+  const cliPort = portArgIdx !== -1 ? Number(process.argv[portArgIdx + 1]) : NaN;
+  const envPort = Number(process.env.PORT);
+  const nginxPort = Number(process.env.NGINX_PORT);
+  const defaultAppPort = Number(process.env.DEFAULT_APP_PORT) || 3000;
+  const port =
+    Number.isFinite(cliPort) && cliPort > 0
+      ? cliPort
+      : envPort && (!nginxPort || envPort !== nginxPort)
+      ? envPort
+      : defaultAppPort;
 
   app.use(express.json({ limit: "15mb" }));
 
@@ -905,6 +951,398 @@ async function startServer() {
     return res.json({ ok: true });
   });
 
+  // --- Real-Time Private 1-to-1 Chat ---
+  const CHAT_SIGNING_SECRET =
+    String(process.env.CHAT_TOKEN_SECRET || "").trim() ||
+    crypto.randomBytes(32).toString("hex");
+  const CHAT_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+  const SUPABASE_PUBLISHABLE_PUBLIC = "sb_publishable_ryy4C5srKRJFscJP4w60eA_Et_2P2Nc";
+  const chatSockets = new Map<string, Set<WebSocket>>();
+
+  function signChatToken(peerId: string): string {
+    const payload = Buffer.from(
+      JSON.stringify({ peerId, exp: Date.now() + CHAT_TOKEN_TTL_MS }),
+      "utf8"
+    ).toString("base64url");
+    const sig = crypto
+      .createHmac("sha256", CHAT_SIGNING_SECRET)
+      .update(payload)
+      .digest("base64url");
+    return `${payload}.${sig}`;
+  }
+
+  function verifyChatToken(token: string): string | null {
+    const parts = token.split(".");
+    if (parts.length !== 2) return null;
+    const [payloadB64, sigB64] = parts;
+    try {
+      const expected = crypto
+        .createHmac("sha256", CHAT_SIGNING_SECRET)
+        .update(payloadB64)
+        .digest("base64url");
+      if (!safeEqualText(sigB64, expected)) return null;
+      const decoded = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8")) as {
+        peerId?: string;
+        exp?: number;
+      };
+      if (!decoded.peerId || !decoded.exp || Date.now() > decoded.exp) return null;
+      return decoded.peerId;
+    } catch {
+      return null;
+    }
+  }
+
+  function isPeerBlocked(peerId: string): boolean {
+    if (store.users[peerId]?.status === "blocked") return true;
+    for (const u of Object.values(store.users)) {
+      const canonical = u.supabaseUserId ? `supa_${u.supabaseUserId}` : u.clientId;
+      if (canonical === peerId && u.status === "blocked") return true;
+    }
+    return false;
+  }
+
+  function getConversationKey(peerA: string, peerB: string): string {
+    return [peerA, peerB].sort().join("__");
+  }
+
+  function sendWsToPeer(peerId: string, eventObj: Record<string, unknown>) {
+    const sockets = chatSockets.get(peerId);
+    if (!sockets || sockets.size === 0) return;
+    const payload = JSON.stringify(eventObj);
+    for (const ws of sockets) {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(payload);
+      }
+    }
+  }
+
+  function broadcastChatEvent(eventObj: Record<string, unknown>) {
+    const payload = JSON.stringify(eventObj);
+    for (const sockets of chatSockets.values()) {
+      for (const ws of sockets) {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(payload);
+        }
+      }
+    }
+  }
+
+  function requireChatAuth(
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ) {
+    const authHeader = String(req.headers.authorization || "");
+    if (!authHeader.startsWith("Bearer ")) {
+      return res.status(401).json({ error: "Chat sessiyasi topilmadi." });
+    }
+    const token = authHeader.slice(7).trim();
+    const peerId = verifyChatToken(token);
+    if (!peerId) {
+      return res.status(401).json({ error: "Chat sessiyasi muddati tugagan." });
+    }
+    if (isPeerBlocked(peerId)) {
+      return res.status(403).json({
+        error: "Kirish huquqingiz administrator tomonidan cheklangan.",
+      });
+    }
+    res.locals.chatPeerId = peerId;
+    return next();
+  }
+
+  function getCanonicalPeersMap(): Map<
+    string,
+    {
+      peerId: string;
+      displayName: string;
+      authMode: ClientAuthMode;
+      lastSeenAt: string;
+      status: TrackedUserStatus;
+    }
+  > {
+    const map = new Map<
+      string,
+      {
+        peerId: string;
+        displayName: string;
+        authMode: ClientAuthMode;
+        lastSeenAt: string;
+        status: TrackedUserStatus;
+      }
+    >();
+
+    for (const u of Object.values(store.users)) {
+      const peerId = u.supabaseUserId ? `supa_${u.supabaseUserId}` : u.clientId;
+      const existing = map.get(peerId);
+      if (!existing) {
+        map.set(peerId, {
+          peerId,
+          displayName: u.displayName || "Fermer",
+          authMode: u.authMode,
+          lastSeenAt: u.lastSeenAt,
+          status: u.status,
+        });
+      } else {
+        if (new Date(u.lastSeenAt).getTime() >= new Date(existing.lastSeenAt).getTime()) {
+          existing.lastSeenAt = u.lastSeenAt;
+          if (u.displayName) existing.displayName = u.displayName;
+          existing.authMode = u.authMode;
+        }
+        if (u.status === "blocked") {
+          existing.status = "blocked";
+        }
+      }
+    }
+    return map;
+  }
+
+  // Issue verified chat session token
+  app.post("/api/chat/session", async (req, res) => {
+    const body = req.body ?? {};
+    const supabaseAccessToken = String(body.supabaseAccessToken ?? "").trim();
+    const clientId = String(body.clientId ?? "").trim();
+    const clientSecret = String(body.clientSecret ?? "").trim();
+    const displayName = String(body.displayName ?? "Fermer").trim().slice(0, 60) || "Fermer";
+
+    let peerId = "";
+    let authMode: ClientAuthMode = "local";
+    let email = "";
+    let supabaseUserId = "";
+
+    if (supabaseAccessToken) {
+      try {
+        let verifiedUser: { id: string; email?: string; user_metadata?: Record<string, any> } | null = null;
+        if (supabaseAdmin) {
+          const { data, error } = await supabaseAdmin.auth.getUser(supabaseAccessToken);
+          if (!error && data?.user?.id) {
+            verifiedUser = data.user;
+          }
+        } else {
+          const authRes = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+            headers: {
+              apikey: SUPABASE_PUBLISHABLE_PUBLIC,
+              Authorization: `Bearer ${supabaseAccessToken}`,
+            },
+            signal: AbortSignal.timeout(6000),
+          });
+          if (authRes.ok) {
+            const json = (await authRes.json()) as { id?: string; email?: string; user_metadata?: Record<string, any> };
+            if (json?.id) verifiedUser = { id: json.id, email: json.email, user_metadata: json.user_metadata };
+          }
+        }
+        if (!verifiedUser) {
+          return res.status(401).json({ error: "Supabase sessiyasi tasdiqlanmadi." });
+        }
+        supabaseUserId = verifiedUser.id;
+        peerId = `supa_${verifiedUser.id}`;
+        authMode = "supabase";
+        email = String(verifiedUser.email || "");
+      } catch {
+        return res.status(401).json({ error: "Chat autentifikatsiyasida xatolik." });
+      }
+    } else {
+      if (!/^[a-zA-Z0-9_-]{6,80}$/.test(clientId) || clientSecret.length < 16) {
+        return res.status(400).json({ error: "Qurilma identifikatori yaroqsiz." });
+      }
+      const secretDigest = crypto.createHash("sha256").update(clientSecret).digest("hex");
+      const existingDigest = store.chatSecrets[clientId];
+      if (existingDigest) {
+        if (!safeEqualText(secretDigest, existingDigest)) {
+          return res.status(403).json({ error: "Ushbu ID boshqa qurilmaga tegishli." });
+        }
+      } else {
+        store.chatSecrets[clientId] = secretDigest;
+      }
+      peerId = clientId;
+      authMode = body.authMode === "demo" ? "demo" : "local";
+    }
+
+    if (isPeerBlocked(peerId)) {
+      return res.status(403).json({ error: "Kirish huquqingiz cheklangan." });
+    }
+
+    const nowIso = new Date().toISOString();
+    const recordKey = supabaseUserId ? `supa_${supabaseUserId}` : clientId;
+    const existingRecord = store.users[recordKey];
+    if (existingRecord) {
+      existingRecord.displayName = displayName;
+      if (email) existingRecord.email = email;
+      existingRecord.lastSeenAt = nowIso;
+    } else {
+      store.users[recordKey] = {
+        clientId: recordKey,
+        ...(supabaseUserId ? { supabaseUserId } : {}),
+        displayName,
+        email,
+        authMode,
+        farmCount: 0,
+        fieldCount: 0,
+        totalAreaHa: 0,
+        lastView: "chat",
+        deviceLabel: detectDeviceLabel(String(req.headers["user-agent"] || "")),
+        firstSeenAt: nowIso,
+        lastSeenAt: nowIso,
+        heartbeatCount: 1,
+        status: "active",
+        adminNote: "",
+      };
+    }
+
+    schedulePlatformStoreWrite(store);
+    const token = signChatToken(peerId);
+    return res.json({
+      token,
+      peerId,
+      shortCode: peerId.replace(/^supa_|^u_/, "").slice(0, 6).toUpperCase(),
+      displayName,
+    });
+  });
+
+  // List available chat peers with last message & unread counts
+  app.get("/api/chat/peers", requireChatAuth, (_req, res) => {
+    const myPeerId = String(res.locals.chatPeerId);
+    const peersMap = getCanonicalPeersMap();
+    const now = Date.now();
+    const twoMinAgo = now - 2 * 60 * 1000;
+
+    const peers = [];
+    for (const p of peersMap.values()) {
+      if (p.peerId === myPeerId || p.status === "blocked") continue;
+      const convKey = getConversationKey(myPeerId, p.peerId);
+      const msgs = store.directMessages[convKey] ?? [];
+      const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
+      const unreadCount = msgs.filter(
+        (m) => m.recipientId === myPeerId && !m.readAt
+      ).length;
+      const wsOnline = (chatSockets.get(p.peerId)?.size ?? 0) > 0;
+      const recentlySeen = new Date(p.lastSeenAt).getTime() >= twoMinAgo;
+
+      peers.push({
+        peerId: p.peerId,
+        shortCode: p.peerId.replace(/^supa_|^u_/, "").slice(0, 6).toUpperCase(),
+        displayName: p.displayName,
+        authMode: p.authMode,
+        online: wsOnline || recentlySeen,
+        lastSeenAt: p.lastSeenAt,
+        lastMessage: lastMsg ? lastMsg.text : "",
+        lastMessageAt: lastMsg ? lastMsg.createdAt : null,
+        unreadCount,
+      });
+    }
+
+    peers.sort((a, b) => {
+      if (a.lastMessageAt && b.lastMessageAt) {
+        return new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime();
+      }
+      if (a.lastMessageAt) return -1;
+      if (b.lastMessageAt) return 1;
+      if (a.online !== b.online) return a.online ? -1 : 1;
+      return new Date(b.lastSeenAt).getTime() - new Date(a.lastSeenAt).getTime();
+    });
+
+    return res.json({ peers });
+  });
+
+  // Fetch private 1-to-1 messages with target peer
+  app.get("/api/chat/messages/:peerId", requireChatAuth, (req, res) => {
+    const myPeerId = String(res.locals.chatPeerId);
+    const targetPeerId = String(req.params.peerId || "").trim();
+    if (!targetPeerId || targetPeerId === myPeerId) {
+      return res.status(400).json({ error: "Noto‘g‘ri suhbatdosh tanlandi." });
+    }
+    const convKey = getConversationKey(myPeerId, targetPeerId);
+    const messages = store.directMessages[convKey] ?? [];
+    return res.json({ messages });
+  });
+
+  // Send private 1-to-1 message
+  app.post("/api/chat/messages/:peerId", requireChatAuth, (req, res) => {
+    const myPeerId = String(res.locals.chatPeerId);
+    const targetPeerId = String(req.params.peerId || "").trim();
+    if (!targetPeerId || targetPeerId === myPeerId) {
+      return res.status(400).json({ error: "Noto‘g‘ri qabul qiluvchi tanlandi." });
+    }
+    const peersMap = getCanonicalPeersMap();
+    const targetPeer = peersMap.get(targetPeerId);
+    if (!targetPeer || targetPeer.status === "blocked") {
+      return res.status(404).json({ error: "Foydalanuvchi topilmadi yoki bloklangan." });
+    }
+
+    const text = String(req.body?.text ?? "").trim();
+    if (!text) {
+      return res.status(400).json({ error: "Xabar matni bo‘sh bo‘lmasligi kerak." });
+    }
+    if (text.length > 2000) {
+      return res.status(400).json({ error: "Xabar 2000 ta belgidan oshmasligi kerak." });
+    }
+
+    const convKey = getConversationKey(myPeerId, targetPeerId);
+    const message: DirectMessageRecord = {
+      id: crypto.randomUUID(),
+      conversationKey: convKey,
+      senderId: myPeerId,
+      recipientId: targetPeerId,
+      text,
+      createdAt: new Date().toISOString(),
+      readAt: null,
+    };
+
+    const list = store.directMessages[convKey] ?? [];
+    list.push(message);
+    if (list.length > 200) {
+      list.splice(0, list.length - 200);
+    }
+    store.directMessages[convKey] = list;
+    schedulePlatformStoreWrite(store);
+
+    sendWsToPeer(targetPeerId, { type: "message:new", message });
+    sendWsToPeer(myPeerId, { type: "message:new", message });
+
+    return res.json({ message });
+  });
+
+  // Mark messages from peer as read
+  app.post("/api/chat/read/:peerId", requireChatAuth, (req, res) => {
+    const myPeerId = String(res.locals.chatPeerId);
+    const targetPeerId = String(req.params.peerId || "").trim();
+    if (!targetPeerId || targetPeerId === myPeerId) {
+      return res.json({ ok: true });
+    }
+
+    const convKey = getConversationKey(myPeerId, targetPeerId);
+    const list = store.directMessages[convKey];
+    if (!list || list.length === 0) {
+      return res.json({ ok: true });
+    }
+
+    const nowIso = new Date().toISOString();
+    let changed = false;
+    for (const m of list) {
+      if (m.senderId === targetPeerId && m.recipientId === myPeerId && !m.readAt) {
+        m.readAt = nowIso;
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      schedulePlatformStoreWrite(store);
+      sendWsToPeer(targetPeerId, {
+        type: "message:read",
+        byPeerId: myPeerId,
+        withPeerId: targetPeerId,
+        readAt: nowIso,
+      });
+      sendWsToPeer(myPeerId, {
+        type: "message:read",
+        byPeerId: myPeerId,
+        withPeerId: targetPeerId,
+        readAt: nowIso,
+      });
+    }
+
+    return res.json({ ok: true });
+  });
+
   // AI Agronomik Yordamchi (multi-turn chat + farm context)
   app.post("/api/ai/assistant", async (req, res) => {
     if (!enforceNotBlocked(req, res)) return;
@@ -1379,9 +1817,97 @@ async function startServer() {
     });
   }
 
-  app.listen(port, "0.0.0.0", () => {
+  const httpServer = http.createServer(app);
+  const chatWss = new WebSocketServer({ noServer: true });
+
+  httpServer.on("upgrade", (req, socket, head) => {
+    const reqUrl = String(req.url || "");
+    if (!reqUrl.startsWith("/ws/chat")) {
+      return;
+    }
+    chatWss.handleUpgrade(req, socket, head, (ws) => {
+      chatWss.emit("connection", ws, req);
+    });
+  });
+
+  chatWss.on("connection", (ws) => {
+    let authedPeerId: string | null = null;
+    const authTimer = setTimeout(() => {
+      if (!authedPeerId) {
+        ws.close(4001, "Auth timeout");
+      }
+    }, 10000);
+
+    ws.on("message", (raw) => {
+      try {
+        const msg = JSON.parse(String(raw)) as Record<string, any>;
+        if (!authedPeerId) {
+          if (msg.type === "auth" && typeof msg.token === "string") {
+            const peerId = verifyChatToken(msg.token);
+            if (!peerId || isPeerBlocked(peerId)) {
+              ws.close(4003, "Unauthorized");
+              return;
+            }
+            authedPeerId = peerId;
+            clearTimeout(authTimer);
+            let set = chatSockets.get(peerId);
+            if (!set) {
+              set = new Set();
+              chatSockets.set(peerId, set);
+            }
+            set.add(ws);
+            ws.send(JSON.stringify({ type: "auth:ok", peerId }));
+            broadcastChatEvent({ type: "presence:update", peerId, online: true });
+          }
+          return;
+        }
+
+        if (msg.type === "ping") {
+          ws.send(JSON.stringify({ type: "pong" }));
+          return;
+        }
+
+        if (msg.type === "typing" && typeof msg.toPeerId === "string") {
+          sendWsToPeer(msg.toPeerId, {
+            type: "typing",
+            fromPeerId: authedPeerId,
+            isTyping: Boolean(msg.isTyping),
+          });
+        }
+      } catch {
+        // Ignore malformed frame
+      }
+    });
+
+    ws.on("close", () => {
+      clearTimeout(authTimer);
+      if (!authedPeerId) return;
+      const set = chatSockets.get(authedPeerId);
+      if (set) {
+        set.delete(ws);
+        if (set.size === 0) {
+          chatSockets.delete(authedPeerId);
+          broadcastChatEvent({
+            type: "presence:update",
+            peerId: authedPeerId,
+            online: false,
+          });
+        }
+      }
+    });
+  });
+
+  httpServer.on("error", (err) => {
+    console.error("TOMCHIAQL HTTP server error:", err);
+    process.exit(1);
+  });
+
+  httpServer.listen(port, "0.0.0.0", () => {
     console.log(`TOMCHIAQL server running at http://0.0.0.0:${port}`);
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error("Fatal TOMCHIAQL server startup error:", err);
+  process.exit(1);
+});
