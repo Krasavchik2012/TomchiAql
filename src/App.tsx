@@ -596,7 +596,10 @@ export default function App() {
               referrerPolicy="no-referrer"
               className="w-8 h-8 rounded-xl object-cover shadow-xs ring-1 ring-[#DCE5DF]"
             />
-            <span>TOMCHIAQL</span>
+            <span>
+              TOMCHIAQL{' '}
+              <span className="font-mono text-xs font-semibold text-[#136F4E]">v2</span>
+            </span>
           </button>
         </div>
 
@@ -687,7 +690,8 @@ export default function App() {
                     ? 'Namoyish rejimi'
                     : authMode === 'supabase'
                     ? 'Bulut hisobi'
-                    : 'Lokal hisob'}
+                    : 'Lokal hisob'}{' '}
+                  · v2.0
                 </div>
               </div>
             </div>
@@ -741,8 +745,11 @@ export default function App() {
                 ))}
               </nav>
 
-              <div className="pt-3 border-t border-[#EDF2EF]">
+              <div className="pt-3 border-t border-[#EDF2EF] space-y-2.5">
                 <PWAInstallButton variant="sidebar" onNotify={notify} />
+                <div className="text-center text-[11px] font-mono text-[#6B8075]">
+                  TOMCHIAQL v2.0
+                </div>
               </div>
             </div>
           </div>

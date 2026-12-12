@@ -616,6 +616,7 @@ async function startServer() {
     const key = process.env.GEMINI_API_KEY;
     res.json({
       ok: true,
+      version: "2.0.0",
       aiConfigured: Boolean(key && key !== "MY_GEMINI_API_KEY"),
     });
   });
@@ -1843,7 +1844,7 @@ async function startServer() {
       )}&countrycodes=uz&accept-language=uz,en,ru&addressdetails=1&limit=6`;
       const nomRes = await fetch(nomUrl, {
         headers: {
-          "User-Agent": "TOMCHIAQL-Agronomy/1.0 (contact@tomchiaql.uz)",
+          "User-Agent": "TOMCHIAQL-Agronomy/2.0 (contact@tomchiaql.uz)",
         },
         signal: AbortSignal.timeout(7000),
       });
@@ -2078,7 +2079,7 @@ async function startServer() {
   });
 
   httpServer.listen(port, "0.0.0.0", () => {
-    console.log(`TOMCHIAQL server running at http://0.0.0.0:${port}`);
+    console.log(`TOMCHIAQL v2 server running at http://0.0.0.0:${port}`);
   });
 }
 

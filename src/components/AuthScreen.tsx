@@ -164,7 +164,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 referrerPolicy="no-referrer"
                 className="w-10 h-10 rounded-xl object-cover border border-white/25 shadow-sm"
               />
-              <span className="text-lg font-extrabold tracking-tight">TOMCHIAQL</span>
+              <span className="text-lg font-extrabold tracking-tight">
+                TOMCHIAQL{' '}
+                <span className="font-mono text-xs font-semibold text-emerald-200 ml-1">v2</span>
+              </span>
             </div>
 
             <div className="mb-6 rounded-xl overflow-hidden border border-white/20 bg-[#051E2C] shadow-md max-w-[270px]">

@@ -363,7 +363,7 @@ ALTER TABLE public.tomchiaql_admin_state ENABLE ROW LEVEL SECURITY;`;
           />
           <div className="min-w-0">
             <div className="text-sm font-extrabold tracking-tight text-[#11261E] truncate">
-              TOMCHIAQL • Admin panel
+              TOMCHIAQL v2 • Admin panel
             </div>
             <div className="text-[11px] text-[#5E7268] truncate">
               Administrator: <span className="font-semibold text-[#136F4E]">{session.username}</span>
