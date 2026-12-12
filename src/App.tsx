@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { User } from '@supabase/supabase-js';
 import {
   AdminSession,
+  AgroTask,
   CalcRun,
   DiagnosisRecord,
   EconomicPlan,
@@ -11,6 +12,7 @@ import {
   IrrigationSchedule,
   NpkRecord,
   Observation,
+  PumpExpenseLog,
   SalinityRecord,
   SensorReading,
   UserProfile,
@@ -38,6 +40,7 @@ import { MapView } from './components/MapView';
 import { SensorsView } from './components/SensorsView';
 import { IrrigationView } from './components/IrrigationView';
 import { PlannerView } from './components/PlannerView';
+import { CalendarView } from './components/CalendarView';
 import { DeficitView } from './components/DeficitView';
 import { AgronomyView } from './components/AgronomyView';
 import { EconomicsView } from './components/EconomicsView';
@@ -50,6 +53,7 @@ import { ChatView } from './components/ChatView';
 import { LibraryView } from './components/LibraryView';
 import { LearningView } from './components/LearningView';
 import { ReportsView, SettingsView } from './components/ReportsAndSettings';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
 import {
   LayoutGrid,
   Home,
@@ -58,6 +62,7 @@ import {
   Activity,
   Droplets,
   Calculator,
+  CalendarDays,
   Clock,
   FlaskConical,
   BadgePercent,
@@ -147,6 +152,13 @@ const NAV_GROUPS: {
         icon: Calculator,
         iconTile: 'bg-blue-100 text-blue-700',
         iconActiveTile: 'bg-blue-600 text-white',
+      },
+      {
+        id: 'calendar',
+        title: 'Ekin taqvimi',
+        icon: CalendarDays,
+        iconTile: 'bg-emerald-100 text-emerald-700',
+        iconActiveTile: 'bg-emerald-700 text-white',
       },
       {
         id: 'deficit',
@@ -316,15 +328,46 @@ export default function App() {
     };
   }, []);
 
+  const latestDataRef = React.useRef<WorkspaceData>(data);
+  const authModeRef = React.useRef<AuthMode>(authMode);
+  const supaUserRef = React.useRef<User | null>(supaUser);
+  const pendingCloudSyncRef = React.useRef(false);
+
+  latestDataRef.current = data;
+  authModeRef.current = authMode;
+  supaUserRef.current = supaUser;
+
+  useEffect(() => {
+    const handleOnline = async () => {
+      if (authModeRef.current === 'supabase' && supaUserRef.current && pendingCloudSyncRef.current) {
+        const res = await saveWorkspace(latestDataRef.current, 'supabase', supaUserRef.current);
+        if (!res.cloudError) {
+          pendingCloudSyncRef.current = false;
+          notify('Internet tiklandi — oflayn o‘zgarishlar bulutga sinxronlandi.');
+        }
+      }
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [notify]);
+
   // Persist workspace mutations
   const commitData = useCallback(
     (updater: (prev: WorkspaceData) => WorkspaceData) => {
       setData((prev) => {
         const next = updater(prev);
         if (authMode !== 'signed_out') {
+          if (authMode === 'supabase' && typeof navigator !== 'undefined' && !navigator.onLine) {
+            pendingCloudSyncRef.current = true;
+          }
           saveWorkspace(next, authMode, supaUser).then((res) => {
             if (res.cloudError) {
-              notify(`Bulutga saqlash xatosi: ${res.cloudError}`);
+              pendingCloudSyncRef.current = true;
+              if (typeof navigator === 'undefined' || navigator.onLine) {
+                notify(`Bulutga saqlash xatosi: ${res.cloudError}`);
+              }
+            } else if (authMode === 'supabase' && (typeof navigator === 'undefined' || navigator.onLine)) {
+              pendingCloudSyncRef.current = false;
             }
           });
         }
@@ -484,6 +527,7 @@ export default function App() {
           onAdminAuthenticated={(session) => setAdminSession(session)}
           onNotify={notify}
         />
+        <OfflineIndicator />
         {toast && (
           <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-[#11261E] text-white text-sm shadow-lg">
             {toast}
@@ -629,18 +673,22 @@ export default function App() {
             ))}
           </nav>
 
-          <div className="pt-4 mt-6 border-t border-[#EDF2EF] px-2.5 flex items-center gap-2.5 text-xs text-[#6B8075]">
-            <span className="w-8 h-8 rounded-xl bg-[#E9F5EE] text-[#136F4E] font-bold flex items-center justify-center shrink-0">
-              {data.profile.name.slice(0, 1).toUpperCase()}
-            </span>
-            <div className="min-w-0">
-              <div className="font-semibold text-[#11261E] truncate">{data.profile.name}</div>
-              <div className="text-[11px]">
-                {authMode === 'demo'
-                  ? 'Namoyish rejimi'
-                  : authMode === 'supabase'
-                  ? 'Bulut hisobi'
-                  : 'Lokal hisob'}
+          <div className="mt-6 space-y-3">
+            <PWAInstallButton variant="sidebar" onNotify={notify} />
+
+            <div className="pt-4 border-t border-[#EDF2EF] px-2.5 flex items-center gap-2.5 text-xs text-[#6B8075]">
+              <span className="w-8 h-8 rounded-xl bg-[#E9F5EE] text-[#136F4E] font-bold flex items-center justify-center shrink-0">
+                {data.profile.name.slice(0, 1).toUpperCase()}
+              </span>
+              <div className="min-w-0">
+                <div className="font-semibold text-[#11261E] truncate">{data.profile.name}</div>
+                <div className="text-[11px]">
+                  {authMode === 'demo'
+                    ? 'Namoyish rejimi'
+                    : authMode === 'supabase'
+                    ? 'Bulut hisobi'
+                    : 'Lokal hisob'}
+                </div>
               </div>
             </div>
           </div>
@@ -653,7 +701,7 @@ export default function App() {
             onClick={() => setMobileMenuOpen(false)}
           >
             <div
-              className="w-72 max-w-[85vw] h-full bg-white border-r border-[#E2EAE5] p-4 overflow-y-auto"
+              className="w-72 max-w-[85vw] h-full bg-white border-r border-[#E2EAE5] p-4 overflow-y-auto flex flex-col justify-between gap-4"
               onClick={(e) => e.stopPropagation()}
             >
               <nav className="space-y-5">
@@ -692,6 +740,10 @@ export default function App() {
                   </div>
                 ))}
               </nav>
+
+              <div className="pt-3 border-t border-[#EDF2EF]">
+                <PWAInstallButton variant="sidebar" onNotify={notify} />
+              </div>
             </div>
           </div>
         )}
@@ -890,6 +942,36 @@ export default function App() {
               />
             )}
 
+            {view === 'calendar' && (
+              <CalendarView
+                selectedFarmId={activeFarmId}
+                farmFields={farmFields}
+                agroTasks={data.agroTasks}
+                onAddTasks={(tasks: AgroTask[]) => {
+                  commitData((prev) => ({
+                    ...prev,
+                    agroTasks: [...prev.agroTasks, ...tasks],
+                  }));
+                }}
+                onToggleTask={(id: string) => {
+                  commitData((prev) => ({
+                    ...prev,
+                    agroTasks: prev.agroTasks.map((t) =>
+                      t.id === id ? { ...t, done: !t.done } : t
+                    ),
+                  }));
+                }}
+                onDeleteTask={(id: string) => {
+                  commitData((prev) => ({
+                    ...prev,
+                    agroTasks: prev.agroTasks.filter((t) => t.id !== id),
+                  }));
+                  notify('Vazifa o‘chirildi.');
+                }}
+                onNotify={notify}
+              />
+            )}
+
             {view === 'deficit' && (
               <DeficitView
                 selectedFarmId={activeFarmId}
@@ -969,6 +1051,7 @@ export default function App() {
                 selectedFarmId={activeFarmId}
                 farmFields={farmFields}
                 economicPlans={data.economicPlans}
+                pumpExpenses={data.pumpExpenses}
                 onSavePlan={(plan: EconomicPlan) => {
                   commitData((prev) => ({
                     ...prev,
@@ -979,6 +1062,18 @@ export default function App() {
                   commitData((prev) => ({
                     ...prev,
                     economicPlans: prev.economicPlans.filter((p) => p.id !== id),
+                  }));
+                }}
+                onAddPumpExpense={(exp: PumpExpenseLog) => {
+                  commitData((prev) => ({
+                    ...prev,
+                    pumpExpenses: [...prev.pumpExpenses, exp],
+                  }));
+                }}
+                onDeletePumpExpense={(id: string) => {
+                  commitData((prev) => ({
+                    ...prev,
+                    pumpExpenses: prev.pumpExpenses.filter((p) => p.id !== id),
                   }));
                 }}
                 onNotify={notify}
@@ -1107,6 +1202,8 @@ export default function App() {
           </div>
         </main>
       </div>
+
+      <OfflineIndicator />
 
       {toast && (
         <div className="no-print fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-[#11261E] text-white text-sm shadow-lg max-w-[90vw] text-center">

@@ -17,6 +17,7 @@ export type ViewId =
   | 'sensors'
   | 'irrigation'
   | 'planner'
+  | 'calendar'
   | 'deficit'
   | 'agronomy'
   | 'economics'
@@ -204,6 +205,40 @@ export interface EconomicPlan {
   createdAt: string;
 }
 
+export type AgroTaskCategory = 'irrigation' | 'fertilizer' | 'cultivation' | 'protection' | 'harvest';
+
+export interface AgroTask {
+  id: string;
+  farmId: string;
+  fieldId: string;
+  fieldName: string;
+  crop: CropType;
+  plantingDate: string;
+  title: string;
+  stageLabel: string;
+  dueDate: string;
+  category: AgroTaskCategory;
+  done: boolean;
+  notes: string;
+}
+
+export interface PumpExpenseLog {
+  id: string;
+  farmId: string;
+  fieldId: string;
+  fieldName: string;
+  areaHa: number;
+  pumpType: 'electric' | 'diesel';
+  hours: number;
+  ratePerHr: number;
+  unitPriceUzs: number;
+  waterVolumeM3: number;
+  totalCostUzs: number;
+  costPerHaUzs: number;
+  date: string;
+  notes: string;
+}
+
 export interface UserProfile {
   name: string;
   role: 'admin' | 'manager' | 'viewer';
@@ -222,6 +257,8 @@ export interface WorkspaceData {
   npkRecords: NpkRecord[];
   waterRotations: WaterRotation[];
   economicPlans: EconomicPlan[];
+  agroTasks: AgroTask[];
+  pumpExpenses: PumpExpenseLog[];
   profile: UserProfile;
   selectedFarmId: string | null;
 }
@@ -360,6 +397,29 @@ export interface DirectMessage {
   text: string;
   createdAt: string;
   readAt: string | null;
+}
+
+export interface ChatGroup {
+  id: string;
+  name: string;
+  canalName: string;
+  description: string;
+  createdBy: string;
+  createdAt: string;
+  lastMessage: string;
+  lastMessageAt: string | null;
+  messageCount: number;
+}
+
+export interface ChatGroupMessage {
+  id: string;
+  groupId: string;
+  senderId: string;
+  senderName: string;
+  senderShortCode: string;
+  text: string;
+  isAnnouncement?: boolean;
+  createdAt: string;
 }
 
 export const CROP_NAMES: Record<CropType, string> = {

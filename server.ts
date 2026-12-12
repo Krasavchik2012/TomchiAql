@@ -182,6 +182,26 @@ interface DirectMessageRecord {
   readAt: string | null;
 }
 
+interface ChatGroupRecord {
+  id: string;
+  name: string;
+  canalName: string;
+  description: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+interface ChatGroupMessageRecord {
+  id: string;
+  groupId: string;
+  senderId: string;
+  senderName: string;
+  senderShortCode: string;
+  text: string;
+  isAnnouncement?: boolean;
+  createdAt: string;
+}
+
 interface PlatformStore {
   admin: AdminCredentialRecord | null;
   users: Record<string, TrackedUserRecord>;
@@ -189,10 +209,34 @@ interface PlatformStore {
   auditLogs: AuditLogEntry[];
   directMessages: Record<string, DirectMessageRecord[]>;
   chatSecrets: Record<string, string>;
+  chatGroups: ChatGroupRecord[];
+  groupMessages: Record<string, ChatGroupMessageRecord[]>;
 }
 
 const DATA_DIR = path.resolve(__dirname, ".data");
 const STORE_PATH = path.join(DATA_DIR, "platform_store.json");
+
+function createDefaultChatGroups(): ChatGroupRecord[] {
+  const nowIso = new Date().toISOString();
+  return [
+    {
+      id: "umumiy_fermerlar",
+      name: "Umumiy fermerlar chati",
+      canalName: "Respublika bo‘yicha",
+      description: "Barcha fermerlar va agronomlar o‘rtasida tajriba almashish hamda tezkor savol-javob.",
+      createdBy: "system",
+      createdAt: nowIso,
+    },
+    {
+      id: "suv_navbati_elonlar",
+      name: "Suv navbati va e’lonlar",
+      canalName: "Barcha kanallar",
+      description: "Ariq va kanallarda suv ochilishi, navbat jadvali hamda shoshilinch ogohlantirishlar.",
+      createdBy: "system",
+      createdAt: nowIso,
+    },
+  ];
+}
 
 function createDefaultStore(): PlatformStore {
   return {
@@ -210,6 +254,8 @@ function createDefaultStore(): PlatformStore {
     auditLogs: [],
     directMessages: {},
     chatSecrets: {},
+    chatGroups: createDefaultChatGroups(),
+    groupMessages: {},
   };
 }
 
@@ -233,6 +279,14 @@ function loadPlatformStore(): PlatformStore {
       chatSecrets:
         parsed.chatSecrets && typeof parsed.chatSecrets === "object"
           ? parsed.chatSecrets
+          : {},
+      chatGroups:
+        Array.isArray(parsed.chatGroups) && parsed.chatGroups.length > 0
+          ? parsed.chatGroups
+          : createDefaultChatGroups(),
+      groupMessages:
+        parsed.groupMessages && typeof parsed.groupMessages === "object"
+          ? parsed.groupMessages
           : {},
     };
   } catch (err) {
@@ -317,6 +371,14 @@ async function loadInitialPlatformStore(): Promise<PlatformStore> {
           parsed.chatSecrets && typeof parsed.chatSecrets === "object"
             ? { ...localStore.chatSecrets, ...parsed.chatSecrets }
             : localStore.chatSecrets,
+        chatGroups:
+          Array.isArray(parsed.chatGroups) && parsed.chatGroups.length > 0
+            ? parsed.chatGroups
+            : localStore.chatGroups,
+        groupMessages:
+          parsed.groupMessages && typeof parsed.groupMessages === "object"
+            ? { ...localStore.groupMessages, ...parsed.groupMessages }
+            : localStore.groupMessages,
       };
     }
 
@@ -431,6 +493,10 @@ async function startServer() {
   app.use(express.json({ limit: "15mb" }));
 
   const store = await loadInitialPlatformStore();
+  if (!Array.isArray(store.chatGroups) || store.chatGroups.length === 0) {
+    store.chatGroups = createDefaultChatGroups();
+    schedulePlatformStoreWrite(store);
+  }
 
   // If ADMIN_USERNAME and ADMIN_PASSWORD env vars are provided, load them into runtime credential state
   const envUser = String(process.env.ADMIN_USERNAME ?? "").trim();
@@ -1341,6 +1407,115 @@ async function startServer() {
     }
 
     return res.json({ ok: true });
+  });
+
+  function formatGroupSummary(group: ChatGroupRecord) {
+    const msgs = store.groupMessages[group.id] ?? [];
+    const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
+    return {
+      ...group,
+      lastMessage: lastMsg ? lastMsg.text : "",
+      lastMessageAt: lastMsg ? lastMsg.createdAt : null,
+      messageCount: msgs.length,
+    };
+  }
+
+  // List group chats & canal announcement channels
+  app.get("/api/chat/groups", requireChatAuth, (_req, res) => {
+    const groups = (store.chatGroups ?? []).map(formatGroupSummary);
+    groups.sort((a, b) => {
+      if (a.lastMessageAt && b.lastMessageAt) {
+        return new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime();
+      }
+      if (a.lastMessageAt) return -1;
+      if (b.lastMessageAt) return 1;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+    return res.json({ groups });
+  });
+
+  // Create a new group chat or canal announcement channel
+  app.post("/api/chat/groups", requireChatAuth, (req, res) => {
+    const myPeerId = String(res.locals.chatPeerId);
+    const name = String(req.body?.name ?? "").trim().slice(0, 60);
+    const canalName = String(req.body?.canalName ?? "").trim().slice(0, 60);
+    const description = String(req.body?.description ?? "").trim().slice(0, 160);
+
+    if (name.length < 2) {
+      return res.status(400).json({ error: "Guruh nomi kamida 2 ta belgidan iborat bo‘lishi kerak." });
+    }
+
+    const group: ChatGroupRecord = {
+      id: `grp_${crypto.randomUUID().slice(0, 8)}`,
+      name,
+      canalName: canalName || "Umumiy hudud",
+      description: description || "Fermerlar guruhi va suv navbati muloqoti.",
+      createdBy: myPeerId,
+      createdAt: new Date().toISOString(),
+    };
+
+    store.chatGroups = [group, ...(store.chatGroups ?? [])];
+    schedulePlatformStoreWrite(store);
+
+    const summary = formatGroupSummary(group);
+    broadcastChatEvent({ type: "group:created", group: summary });
+    return res.json({ group: summary });
+  });
+
+  // Fetch messages for a group room
+  app.get("/api/chat/groups/:groupId/messages", requireChatAuth, (req, res) => {
+    const groupId = String(req.params.groupId || "").trim();
+    const exists = (store.chatGroups ?? []).some((g) => g.id === groupId);
+    if (!exists) {
+      return res.status(404).json({ error: "Tanlangan guruh topilmadi." });
+    }
+    const messages = store.groupMessages[groupId] ?? [];
+    return res.json({ messages });
+  });
+
+  // Send a message (or canal queue announcement) to a group room
+  app.post("/api/chat/groups/:groupId/messages", requireChatAuth, (req, res) => {
+    const myPeerId = String(res.locals.chatPeerId);
+    const groupId = String(req.params.groupId || "").trim();
+    const exists = (store.chatGroups ?? []).some((g) => g.id === groupId);
+    if (!exists) {
+      return res.status(404).json({ error: "Tanlangan guruh topilmadi." });
+    }
+
+    const text = String(req.body?.text ?? "").trim();
+    if (!text) {
+      return res.status(400).json({ error: "Xabar matni bo‘sh bo‘lmasligi kerak." });
+    }
+    if (text.length > 2000) {
+      return res.status(400).json({ error: "Xabar 2000 ta belgidan oshmasligi kerak." });
+    }
+
+    const peersMap = getCanonicalPeersMap();
+    const senderInfo = peersMap.get(myPeerId) ?? store.users[myPeerId];
+    const senderName = String(senderInfo?.displayName || "Fermer").slice(0, 60);
+    const senderShortCode = myPeerId.replace(/^supa_|^u_/, "").slice(0, 6).toUpperCase();
+
+    const message: ChatGroupMessageRecord = {
+      id: crypto.randomUUID(),
+      groupId,
+      senderId: myPeerId,
+      senderName,
+      senderShortCode,
+      text,
+      isAnnouncement: Boolean(req.body?.isAnnouncement),
+      createdAt: new Date().toISOString(),
+    };
+
+    const list = store.groupMessages[groupId] ?? [];
+    list.push(message);
+    if (list.length > 200) {
+      list.splice(0, list.length - 200);
+    }
+    store.groupMessages[groupId] = list;
+    schedulePlatformStoreWrite(store);
+
+    broadcastChatEvent({ type: "group:message:new", message });
+    return res.json({ message });
   });
 
   // AI Agronomik Yordamchi (multi-turn chat + farm context)

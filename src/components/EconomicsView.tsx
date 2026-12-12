@@ -1,15 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { CROP_NAMES, EconomicPlan, Field } from '../types';
+import { CROP_NAMES, EconomicPlan, Field, PumpExpenseLog } from '../types';
 import { calcDripRoi, getDefaultTargetYield } from '../lib/agronomy';
 import { formatDate, formatHa, uid } from '../lib/geo';
-import { BadgePercent, Coins, FileCheck2, Save, Trash2 } from 'lucide-react';
+import { BadgePercent, Coins, FileCheck2, Save, Trash2, Zap } from 'lucide-react';
 
 interface EconomicsViewProps {
   selectedFarmId: string | null;
   farmFields: Field[];
   economicPlans: EconomicPlan[];
+  pumpExpenses: PumpExpenseLog[];
   onSavePlan: (plan: EconomicPlan) => void;
   onDeletePlan: (id: string) => void;
+  onAddPumpExpense: (exp: PumpExpenseLog) => void;
+  onDeletePumpExpense: (id: string) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -21,11 +24,14 @@ export const EconomicsView: React.FC<EconomicsViewProps> = ({
   selectedFarmId,
   farmFields,
   economicPlans,
+  pumpExpenses,
   onSavePlan,
   onDeletePlan,
+  onAddPumpExpense,
+  onDeletePumpExpense,
   onNotify,
 }) => {
-  const [tab, setTab] = useState<'roi' | 'unit'>('roi');
+  const [tab, setTab] = useState<'roi' | 'unit' | 'pump'>('roi');
   const [fieldId, setFieldId] = useState(farmFields[0]?.id || '');
 
   // ROI & Subsidiya inputs
@@ -46,6 +52,15 @@ export const EconomicsView: React.FC<EconomicsViewProps> = ({
   const [waterCostMln, setWaterCostMln] = useState('2.4');
   const [mechCostMln, setMechCostMln] = useState('4.5');
   const [laborCostMln, setLaborCostMln] = useState('6.0');
+
+  // Nasos va energiya xarajatlari inputs
+  const [pumpType, setPumpType] = useState<'electric' | 'diesel'>('electric');
+  const [pumpHours, setPumpHours] = useState('8');
+  const [pumpRate, setPumpRate] = useState('15');
+  const [pumpUnitPrice, setPumpUnitPrice] = useState('900');
+  const [pumpWaterM3, setPumpWaterM3] = useState('320');
+  const [pumpDate, setPumpDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [pumpNotes, setPumpNotes] = useState('');
 
   useEffect(() => {
     if (!farmFields.some((f) => f.id === fieldId)) {
@@ -123,40 +138,95 @@ export const EconomicsView: React.FC<EconomicsViewProps> = ({
     onNotify('Iqtisodiy hisob-kitob saqlandi.');
   }
 
+  const farmPumpLogs = pumpExpenses
+    .filter((p) => p.farmId === selectedFarmId)
+    .slice()
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  const pumpHoursNum = Math.max(0.1, Number(pumpHours) || 0);
+  const pumpRateNum = Math.max(0, Number(pumpRate) || 0);
+  const pumpUnitPriceNum = Math.max(0, Number(pumpUnitPrice) || 0);
+  const pumpWaterNum = Math.max(0, Number(pumpWaterM3) || 0);
+  const pumpTotalCost = Math.round(pumpHoursNum * pumpRateNum * pumpUnitPriceNum);
+  const pumpCostPerHa = Math.round(pumpTotalCost / area);
+  const pumpCostPerM3 = pumpWaterNum > 0 ? Math.round(pumpTotalCost / pumpWaterNum) : 0;
+
+  const totalPumpSpent = farmPumpLogs.reduce((s, p) => s + (p.totalCostUzs || 0), 0);
+  const totalPumpHours = farmPumpLogs.reduce((s, p) => s + (p.hours || 0), 0);
+  const totalPumpWater = farmPumpLogs.reduce((s, p) => s + (p.waterVolumeM3 || 0), 0);
+
+  function handleSavePumpExpense(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedFarmId) {
+      onNotify('Avval xo‘jalik yarating.');
+      return;
+    }
+    onAddPumpExpense({
+      id: uid(),
+      farmId: selectedFarmId,
+      fieldId: activeField?.id || 'custom',
+      fieldName: activeField?.name || `Maydon (${formatHa(area)} ga)`,
+      areaHa: area,
+      pumpType,
+      hours: pumpHoursNum,
+      ratePerHr: pumpRateNum,
+      unitPriceUzs: pumpUnitPriceNum,
+      waterVolumeM3: pumpWaterNum,
+      totalCostUzs: pumpTotalCost,
+      costPerHaUzs: pumpCostPerHa,
+      date: pumpDate,
+      notes: pumpNotes.trim(),
+    });
+    setPumpNotes('');
+    onNotify('Nasos xarajati jurnalga saqlandi.');
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[#11261E]">Iqtisodiyot, ROI va subsidiya</h1>
           <p className="text-sm text-[#5E7268]">
-            Tomchilatib sug‘orishning davlat subsidiyasi bilan qoplanish muddati va 1 gektardan sof foyda
+            Tomchilatib sug‘orish ROI, 1 gektardan sof foyda hamda nasos elektr/yoqilg‘i sarfi
           </p>
         </div>
 
-        <div className="inline-flex p-1 bg-[#E9F0EC] rounded-xl self-start sm:self-auto">
+        <div className="inline-flex flex-wrap p-1 bg-[#E9F0EC] rounded-xl self-start sm:self-auto gap-1">
           <button
             type="button"
             onClick={() => setTab('roi')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+            className={`px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
               tab === 'roi'
                 ? 'bg-white text-[#11261E] shadow-sm'
                 : 'text-[#4B6358] hover:text-[#11261E]'
             }`}
           >
             <BadgePercent className="w-3.5 h-3.5 text-[#136F4E]" />
-            Tomchilatib ROI va subsidiya
+            ROI va subsidiya
           </button>
           <button
             type="button"
             onClick={() => setTab('unit')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+            className={`px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
               tab === 'unit'
                 ? 'bg-white text-[#11261E] shadow-sm'
                 : 'text-[#4B6358] hover:text-[#11261E]'
             }`}
           >
             <Coins className="w-3.5 h-3.5 text-[#136F4E]" />
-            1 ga foyda va tannarx
+            1 ga foyda
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('pump')}
+            className={`px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+              tab === 'pump'
+                ? 'bg-white text-[#11261E] shadow-sm'
+                : 'text-[#4B6358] hover:text-[#11261E]'
+            }`}
+          >
+            <Zap className="w-3.5 h-3.5 text-[#136F4E]" />
+            Nasos xarajati
           </button>
         </div>
       </div>
@@ -371,7 +441,7 @@ export const EconomicsView: React.FC<EconomicsViewProps> = ({
             </div>
           </div>
         </div>
-      ) : (
+      ) : tab === 'unit' ? (
         <div className="grid lg:grid-cols-12 gap-5 items-start">
           <div className="lg:col-span-5 bg-white border border-[#E2EAE5] rounded-2xl p-5 space-y-4">
             <h2 className="text-base font-bold text-[#11261E]">1 gektarlik xarajat va hosil rejasi</h2>
@@ -568,6 +638,259 @@ export const EconomicsView: React.FC<EconomicsViewProps> = ({
                               onClick={() => {
                                 onDeletePlan(p.id);
                                 onNotify('Iqtisodiy yozuv o‘chirildi.');
+                              }}
+                              className="p-1.5 rounded-lg text-red-600 hover:bg-red-50"
+                              aria-label="O‘chirish"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="grid lg:grid-cols-12 gap-5 items-start">
+          <form
+            onSubmit={handleSavePumpExpense}
+            className="lg:col-span-5 bg-white border border-[#E2EAE5] rounded-2xl p-5 space-y-4"
+          >
+            <h2 className="text-base font-bold text-[#11261E]">
+              Nasos elektr va yoqilg‘i hisoblagichi
+            </h2>
+
+            {farmFields.length > 0 && (
+              <div>
+                <label className="block text-xs font-semibold text-[#3C5349] mb-1.5">Dala</label>
+                <select
+                  value={fieldId}
+                  onChange={(e) => setFieldId(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-[#D4E0D9] text-sm bg-white"
+                >
+                  {farmFields.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name} · {CROP_NAMES[f.crop]} · {formatHa(f.area)} ga
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPumpType('electric');
+                  setPumpRate('15');
+                  setPumpUnitPrice('900');
+                }}
+                className={`px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${
+                  pumpType === 'electric'
+                    ? 'border-[#136F4E] bg-[#EBF6F0] text-[#0E573D]'
+                    : 'border-[#DCE5DF] text-[#5E7268] hover:bg-[#F6F8F7]'
+                }`}
+              >
+                Elektr nasos (kVt)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPumpType('diesel');
+                  setPumpRate('4.5');
+                  setPumpUnitPrice('12500');
+                }}
+                className={`px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${
+                  pumpType === 'diesel'
+                    ? 'border-[#136F4E] bg-[#EBF6F0] text-[#0E573D]'
+                    : 'border-[#DCE5DF] text-[#5E7268] hover:bg-[#F6F8F7]'
+                }`}
+              >
+                Dizel nasos (litr)
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-[#3C5349] mb-1">
+                  Ishlagan vaqt (soat)
+                </label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0.5"
+                  value={pumpHours}
+                  onChange={(e) => setPumpHours(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#D4E0D9] text-sm font-mono-num"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#3C5349] mb-1">
+                  {pumpType === 'electric' ? 'Quvvati (kVt)' : 'Sarfi (litr/soat)'}
+                </label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0.5"
+                  value={pumpRate}
+                  onChange={(e) => setPumpRate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#D4E0D9] text-sm font-mono-num"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#3C5349] mb-1">
+                  {pumpType === 'electric' ? '1 kVt·soat (so‘m)' : '1 litr narxi (so‘m)'}
+                </label>
+                <input
+                  type="number"
+                  step="50"
+                  min="0"
+                  value={pumpUnitPrice}
+                  onChange={(e) => setPumpUnitPrice(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#D4E0D9] text-sm font-mono-num"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#3C5349] mb-1">
+                  Chiqarilgan suv (m³)
+                </label>
+                <input
+                  type="number"
+                  step="10"
+                  min="0"
+                  value={pumpWaterM3}
+                  onChange={(e) => setPumpWaterM3(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#D4E0D9] text-sm font-mono-num"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#3C5349] mb-1">Sana</label>
+                <input
+                  type="date"
+                  value={pumpDate}
+                  onChange={(e) => setPumpDate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#D4E0D9] text-sm font-mono-num"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#3C5349] mb-1">Maydon (ga)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0.1"
+                  value={areaInput}
+                  onChange={(e) => setAreaInput(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#D4E0D9] text-sm font-mono-num"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#3C5349] mb-1">Izoh</label>
+              <input
+                type="text"
+                value={pumpNotes}
+                onChange={(e) => setPumpNotes(e.target.value)}
+                placeholder="Masalan, kechki sug‘orish"
+                className="w-full px-3 py-2 rounded-xl border border-[#D4E0D9] text-sm"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="px-4 py-2.5 rounded-xl bg-[#136F4E] hover:bg-[#0E573D] text-white text-sm font-semibold flex items-center gap-2 whitespace-nowrap"
+            >
+              <Save className="w-4 h-4" />
+              Xarajatni saqlash
+            </button>
+          </form>
+
+          <div className="lg:col-span-7 space-y-5">
+            <div className="bg-white border border-[#E2EAE5] rounded-2xl p-5 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="text-xs text-[#5E7268]">Joriy sug‘orish xarajati</div>
+                  <div className="text-3xl font-bold font-mono-num text-[#136F4E] mt-1">
+                    {fmtUzs(pumpTotalCost)}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-xs text-[#5E7268]">1 gektarga tushgan tannarx</div>
+                  <div className="text-2xl font-bold font-mono-num text-[#11261E] mt-0.5">
+                    {fmtUzs(pumpCostPerHa)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div className="p-3.5 rounded-xl bg-[#F4F8F5] border border-[#E6EEE9]">
+                  <div className="text-xs text-[#5E7268]">1 m³ suv tannarxi</div>
+                  <div className="text-base font-bold font-mono-num mt-1">
+                    {pumpCostPerM3 > 0 ? fmtUzs(pumpCostPerM3) : '—'}
+                  </div>
+                </div>
+                <div className="p-3.5 rounded-xl bg-[#F4F8F5] border border-[#E6EEE9]">
+                  <div className="text-xs text-[#5E7268]">Jami mavsum sarfi</div>
+                  <div className="text-base font-bold font-mono-num text-[#136F4E] mt-1">
+                    {fmtUzs(totalPumpSpent)}
+                  </div>
+                </div>
+                <div className="p-3.5 rounded-xl bg-[#F4F8F5] border border-[#E6EEE9]">
+                  <div className="text-xs text-[#5E7268]">Jami nasos soati</div>
+                  <div className="text-base font-bold font-mono-num mt-1">
+                    {totalPumpHours} soat · {totalPumpWater.toLocaleString('uz-UZ')} m³
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white border border-[#E2EAE5] rounded-2xl p-5">
+              <h3 className="text-base font-bold text-[#11261E] mb-4">Nasos xarajatlari jurnali</h3>
+              {farmPumpLogs.length === 0 ? (
+                <p className="text-sm text-[#5E7268] py-4">
+                  Hali nasos xarajati qayd etilmagan.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse min-w-[540px]">
+                    <thead>
+                      <tr className="border-b border-[#E6EEE9] text-xs font-semibold text-[#6B8075]">
+                        <th className="py-2 pr-3">Sana</th>
+                        <th className="py-2 pr-3">Dala</th>
+                        <th className="py-2 pr-3">Tur / Vaqt</th>
+                        <th className="py-2 pr-3 text-right">1 ga tannarx</th>
+                        <th className="py-2 pr-3 text-right">Jami</th>
+                        <th className="py-2 pl-3 text-right">O‘chirish</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F0F4F2] text-sm">
+                      {farmPumpLogs.map((p) => (
+                        <tr key={p.id}>
+                          <td className="py-2.5 pr-3 text-xs tabular-nums text-[#5E7268]">
+                            {p.date}
+                          </td>
+                          <td className="py-2.5 pr-3 font-medium text-[#11261E]">
+                            {p.fieldName}
+                          </td>
+                          <td className="py-2.5 pr-3 text-xs text-[#5E7268] tabular-nums">
+                            {p.pumpType === 'electric' ? 'Elektr' : 'Dizel'} · {p.hours} soat
+                          </td>
+                          <td className="py-2.5 pr-3 text-right font-mono-num">
+                            {fmtUzs(p.costPerHaUzs)}
+                          </td>
+                          <td className="py-2.5 pr-3 text-right font-mono-num font-semibold text-[#136F4E]">
+                            {fmtUzs(p.totalCostUzs)}
+                          </td>
+                          <td className="py-2.5 pl-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onDeletePumpExpense(p.id);
+                                onNotify('Nasos xarajati o‘chirildi.');
                               }}
                               className="p-1.5 rounded-lg text-red-600 hover:bg-red-50"
                               aria-label="O‘chirish"

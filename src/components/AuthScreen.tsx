@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ShieldCheck, ArrowRight, Mic, Shield, X, Lock } from 'lucide-react';
 import { getSupabase } from '../lib/supabase';
 import { AdminSession } from '../types';
+import { PWAInstallButton } from './PWAControls';
 
 interface AuthScreenProps {
   onStartDemo: () => void;
@@ -302,6 +303,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               >
                 Ro‘yxatdan o‘tmasdan (shu qurilmada) boshlash
               </button>
+
+              <PWAInstallButton variant="auth" onNotify={onNotify} />
             </div>
 
             <p className="mt-4 text-xs text-[#6B8075] leading-relaxed">

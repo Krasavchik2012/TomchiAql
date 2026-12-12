@@ -43,6 +43,8 @@ export function createEmptyWorkspace(name = 'Fermer'): WorkspaceData {
     npkRecords: [],
     waterRotations: [],
     economicPlans: [],
+    agroTasks: [],
+    pumpExpenses: [],
     profile: { name, role: 'admin' },
     selectedFarmId: null,
   };
@@ -280,6 +282,54 @@ export function createDemoWorkspace(): WorkspaceData {
         createdAt: daysAgo(1),
       },
     ],
+    agroTasks: [
+      {
+        id: 'demo-task-1',
+        farmId,
+        fieldId: cottonId,
+        fieldName: 'Paxta maydoni B',
+        crop: 'cotton',
+        plantingDate: daysAgo(35).slice(0, 10),
+        title: '1-oziqlantirish (azot) va qator oralig‘ini kultivatsiya qilish',
+        stageLabel: 'Rivojlanish (30–40 kun)',
+        dueDate: daysAhead(2).slice(0, 10),
+        category: 'fertilizer',
+        done: false,
+        notes: 'Suv berishdan 1 kun oldin yoki fertigatsiya bilan',
+      },
+      {
+        id: 'demo-task-2',
+        farmId,
+        fieldId: wheatId,
+        fieldName: 'Bug‘doy maydoni A',
+        crop: 'wheat',
+        plantingDate: daysAgo(120).slice(0, 10),
+        title: 'Boshoqlash davrida nazorat sug‘orishi',
+        stageLabel: 'O‘rta mavsum',
+        dueDate: daysAgo(2).slice(0, 10),
+        category: 'irrigation',
+        done: true,
+        notes: '12 mm me’yorda sug‘orildi',
+      },
+    ],
+    pumpExpenses: [
+      {
+        id: 'demo-pump-1',
+        farmId,
+        fieldId: cottonId,
+        fieldName: 'Paxta maydoni B',
+        areaHa: 1.8,
+        pumpType: 'electric',
+        hours: 10,
+        ratePerHr: 15,
+        unitPriceUzs: 900,
+        waterVolumeM3: 324,
+        totalCostUzs: 135000,
+        costPerHaUzs: 75000,
+        date: daysAgo(1).slice(0, 10),
+        notes: '15 kVt elektr nasos · 10 soatlik sug‘orish',
+      },
+    ],
     profile: { name: 'Hakamlar uchun namoyish', role: 'viewer' },
     selectedFarmId: farmId,
   };
@@ -310,6 +360,8 @@ function normalizeWorkspace(raw: Partial<WorkspaceData> | null, fallbackName = '
   if (!Array.isArray(merged.npkRecords)) merged.npkRecords = [];
   if (!Array.isArray(merged.waterRotations)) merged.waterRotations = [];
   if (!Array.isArray(merged.economicPlans)) merged.economicPlans = [];
+  if (!Array.isArray(merged.agroTasks)) merged.agroTasks = [];
+  if (!Array.isArray(merged.pumpExpenses)) merged.pumpExpenses = [];
   if (!merged.farms.some((f) => f.id === merged.selectedFarmId)) {
     merged.selectedFarmId = merged.farms[0]?.id ?? null;
   }
