@@ -132,7 +132,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
     if (isInstallable) {
       const ok = await install();
       if (ok && onNotify) {
-        onNotify('TOMCHIAQL v2 ilovasi qurilmangizga o‘rnatildi.');
+        onNotify('TOMCHIAQL v3 ilovasi qurilmangizga o‘rnatildi.');
       }
       return;
     }
@@ -169,7 +169,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 </span>
                 <div>
                   <h3 className="text-base font-bold text-[#11261E]">
-                    TOMCHIAQL v2 ilovasini o‘rnatish
+                    TOMCHIAQL v3 ilovasini o‘rnatish
                   </h3>
                   <p className="text-xs text-[#5E7268]">
                     Oflayn rejimda ham dalada tez va qulay ishlaydi
@@ -210,7 +210,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 </p>
                 <p>
                   <strong>Kompyuter (Chrome / Edge):</strong> Manzil satrining o‘ng chetidagi o‘rnatish
-                  ikonkasini bosing yoki menyudan <strong>«TOMCHIAQL v2 ilovasini o‘rnatish»</strong> ni
+                  ikonkasini bosing yoki menyudan <strong>«TOMCHIAQL v3 ilovasini o‘rnatish»</strong> ni
                   tanlang.
                 </p>
               </div>

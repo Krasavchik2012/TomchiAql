@@ -21,8 +21,8 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'TOMCHIAQL v2 — Raqamli agronomik platforma',
-          short_name: 'TOMCHIAQL v2',
+          name: 'TOMCHIAQL — Raqamli agronomik platforma',
+          short_name: 'TOMCHIAQL',
           description:
             'O‘zbekiston fermerlari uchun raqamli agronomik platforma, aqlli suv hisoblagich va oflayn dala daftari.',
           theme_color: '#136F4E',

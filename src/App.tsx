@@ -60,6 +60,7 @@ import {
   SeasonalSwitcherButton,
 } from './components/SeasonalEffects';
 import { useSeason } from './components/SeasonalProvider';
+import { HelpButton } from './components/HelpGuideModal';
 import {
   LayoutGrid,
   Home,
@@ -614,13 +615,13 @@ export default function App() {
                 className="font-mono text-xs font-semibold"
                 style={{ color: meta.accentHex }}
               >
-                v2
+                v3
               </span>
             </span>
           </button>
         </div>
 
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <select
             aria-label="Faol xo‘jalikni tanlash"
             value={activeFarmId || ''}
@@ -629,7 +630,7 @@ export default function App() {
               setWeather(null);
               commitData((prev) => ({ ...prev, selectedFarmId: nextId }));
             }}
-            className="max-w-[180px] sm:max-w-[250px] px-3 py-1.5 rounded-xl border border-[#DCE5DF] bg-[#FAFDFB] text-xs sm:text-sm font-medium truncate focus:outline-none focus:border-[#136F4E]"
+            className="max-w-[125px] sm:max-w-[240px] px-2.5 sm:px-3 py-1.5 rounded-xl border border-[#DCE5DF] bg-[#FAFDFB] text-xs sm:text-sm font-medium truncate focus:outline-none focus:border-[#136F4E]"
           >
             {data.farms.length === 0 ? (
               <option value="">Xo‘jalik yo‘q</option>
@@ -642,10 +643,12 @@ export default function App() {
             )}
           </select>
 
+          <HelpButton variant="header" currentView={view} onNavigate={navigate} />
+
           <button
             type="button"
             onClick={handleLogout}
-            className="px-3 py-1.5 rounded-xl border border-[#DCE5DF] hover:bg-[#F4F8F5] text-xs font-semibold text-[#3C5349] flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            className="px-2.5 sm:px-3 py-1.5 rounded-xl border border-[#DCE5DF] hover:bg-[#F4F8F5] text-xs font-semibold text-[#3C5349] flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Chiqish</span>
@@ -696,6 +699,7 @@ export default function App() {
           </nav>
 
           <div className="mt-6 space-y-2.5">
+            <HelpButton variant="sidebar" currentView={view} onNavigate={navigate} />
             <SeasonalSwitcherButton variant="sidebar" onNotify={notify} />
             <PWAInstallButton variant="sidebar" onNotify={notify} />
 
@@ -714,7 +718,7 @@ export default function App() {
                     : authMode === 'supabase'
                     ? 'Bulut hisobi'
                     : 'Lokal hisob'}{' '}
-                  · v2.0
+                  · v3.0
                 </div>
               </div>
             </div>
@@ -769,10 +773,11 @@ export default function App() {
               </nav>
 
               <div className="pt-3 border-t border-[var(--season-border)] space-y-2.5">
+                <HelpButton variant="sidebar" currentView={view} onNavigate={navigate} />
                 <SeasonalSwitcherButton variant="sidebar" onNotify={notify} />
                 <PWAInstallButton variant="sidebar" onNotify={notify} />
                 <div className="text-center text-[11px] font-mono text-[#6B8075]">
-                  TOMCHIAQL v2.0
+                  TOMCHIAQL v3.0
                 </div>
               </div>
             </div>

@@ -616,7 +616,7 @@ async function startServer() {
     const key = process.env.GEMINI_API_KEY;
     res.json({
       ok: true,
-      version: "2.0.0",
+      version: "3.0.0",
       aiConfigured: Boolean(key && key !== "MY_GEMINI_API_KEY"),
     });
   });
@@ -2079,7 +2079,7 @@ async function startServer() {
   });
 
   httpServer.listen(port, "0.0.0.0", () => {
-    console.log(`TOMCHIAQL v2 server running at http://0.0.0.0:${port}`);
+    console.log(`TOMCHIAQL v3 server running at http://0.0.0.0:${port}`);
   });
 }
 

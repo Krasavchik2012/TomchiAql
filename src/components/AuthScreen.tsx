@@ -10,6 +10,7 @@ import {
   SeasonalSwitcherButton,
   SnowCapOverlay,
 } from './SeasonalEffects';
+import { HelpButton } from './HelpGuideModal';
 
 interface AuthScreenProps {
   onStartDemo: () => void;
@@ -185,7 +186,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 />
                 <span className="text-lg font-extrabold tracking-tight whitespace-nowrap">
                   TOMCHIAQL{' '}
-                  <span className="font-mono text-xs font-semibold text-white/80 ml-1">v2</span>
+                  <span className="font-mono text-xs font-semibold text-white/80 ml-1">v3</span>
                 </span>
               </div>
               <SeasonalSwitcherButton variant="auth" onNotify={onNotify} />
@@ -235,16 +236,19 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
         <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center">
           <div className="max-w-md w-full mx-auto">
-            <div className="flex items-start justify-between gap-3 mb-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
               <h2 className="text-xl font-bold text-[#11261E]">Tizimga kirish</h2>
-              <button
-                type="button"
-                onClick={openAdminModal}
-                className="px-3 py-1.5 rounded-xl border border-[#DCE5DF] bg-[#F8FBF9] hover:bg-[#EAF4EE] text-xs font-semibold text-[#136F4E] flex items-center gap-1.5 shrink-0 transition-colors"
-              >
-                <Shield className="w-3.5 h-3.5" />
-                <span>Admin panel</span>
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <HelpButton variant="auth" />
+                <button
+                  type="button"
+                  onClick={openAdminModal}
+                  className="px-3 py-1.5 rounded-xl border border-[#DCE5DF] bg-[#F8FBF9] hover:bg-[#EAF4EE] text-xs font-semibold text-[#136F4E] flex items-center gap-1.5 shrink-0 transition-colors"
+                >
+                  <Shield className="w-3.5 h-3.5" />
+                  <span>Admin panel</span>
+                </button>
+              </div>
             </div>
             <p className="text-sm text-[#5E7268] mb-6">
               Bulut hisobingizga kiring yoki tezkor namoyish / lokal rejimda ish boshlang.

@@ -141,7 +141,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         ? 'Butun xo‘jalik'
         : scopedFields[0]?.name || 'Tanlangan dala';
     return [
-      'TOMCHIAQL v2 — DALA SUV PASPORTI',
+      'TOMCHIAQL v3 — DALA SUV PASPORTI',
       `Pasport: ${passportCode}`,
       `Xo‘jalik: ${currentFarm?.name || 'Kiritilmagan'} (${currentFarm?.location || 'O‘zbekiston'})`,
       `Qamrov: ${scopeTitle} (${scopedFields.length} ta dala, ${formatHa(scopedAreaHa)} ga)`,
@@ -336,7 +336,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   />
                   <div>
                     <div className="text-xs font-bold tracking-wider uppercase text-[#136F4E]">
-                      TOMCHIAQL v2 RAQAMLI AGRONOMIYA TIZIMI
+                      TOMCHIAQL v3 RAQAMLI AGRONOMIYA TIZIMI
                     </div>
                     <h2 className="text-xl sm:text-2xl font-extrabold text-[#11261E]">
                       DALA SUV PASPORTI
@@ -477,7 +477,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 </strong>
               </div>
               <div>
-                Ushbu hujjat TOMCHIAQL v2 platformasida avtomatik shakllantirildi · QR orqali tekshiriladi
+                Ushbu hujjat TOMCHIAQL v3 platformasida avtomatik shakllantirildi · QR orqali tekshiriladi
               </div>
             </div>
           </div>
