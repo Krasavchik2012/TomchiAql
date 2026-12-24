@@ -26,9 +26,11 @@ import {
   Map as MapIcon,
   MessageSquare,
   Mic,
+  Phone,
   RefreshCw,
   ScanSearch,
   Search,
+  Send,
   Settings,
   ShieldCheck,
   SlidersHorizontal,
@@ -1145,6 +1147,37 @@ export const HelpGuideModal: React.FC<HelpGuideModalProps> = ({
               )}
             </div>
           )}
+
+          {/* Creator Contact Card */}
+          <section className="rounded-2xl border border-[var(--season-border)] bg-[var(--season-surface-soft)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-[var(--season-ink)]">
+                Yaratuvchi bilan bog‘lanish
+              </h3>
+              <p className="text-xs text-[#496157] mt-0.5">
+                Savol, taklif yoki texnik yordam kerak bo‘lsa, bemalol murojaat qiling.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <a
+                href="tel:+998993884229"
+                className="px-3.5 py-2 rounded-xl bg-white border border-[var(--season-border)] hover:brightness-97 text-xs font-semibold text-[var(--season-ink)] inline-flex items-center gap-1.5 tabular-nums whitespace-nowrap transition-all"
+              >
+                <Phone className="w-3.5 h-3.5 shrink-0" style={{ color: meta.accentHex }} />
+                <span>+998 99 388 42 29</span>
+              </a>
+              <a
+                href="https://t.me/krasavchik_2012"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-2 rounded-xl text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap hover:brightness-95 transition-all"
+                style={{ backgroundColor: meta.accentHex }}
+              >
+                <Send className="w-3.5 h-3.5 shrink-0" />
+                <span>@krasavchik_2012</span>
+              </a>
+            </div>
+          </section>
         </div>
 
         {/* Footer */}
