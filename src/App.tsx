@@ -55,6 +55,12 @@ import { LearningView } from './components/LearningView';
 import { ReportsView, SettingsView } from './components/ReportsAndSettings';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
 import {
+  NewYearGarland,
+  SeasonalParticles,
+  SeasonalSwitcherButton,
+} from './components/SeasonalEffects';
+import { useSeason } from './components/SeasonalProvider';
+import {
   LayoutGrid,
   Home,
   Sprout,
@@ -266,6 +272,7 @@ const NAV_GROUPS: {
 ];
 
 export default function App() {
+  const { meta } = useSeason();
   const [authMode, setAuthMode] = useState<AuthMode>('signed_out');
   const [supaUser, setSupaUser] = useState<User | null>(null);
   const [supaAccessToken, setSupaAccessToken] = useState<string | null>(null);
@@ -503,6 +510,7 @@ export default function App() {
   if (adminSession) {
     return (
       <>
+        <SeasonalParticles />
         <AdminPanelView
           session={adminSession}
           onSessionUpdated={setAdminSession}
@@ -521,6 +529,7 @@ export default function App() {
   if (authMode === 'signed_out') {
     return (
       <>
+        <SeasonalParticles />
         <AuthScreen
           onStartDemo={handleStartDemo}
           onStartLocal={handleStartLocal}
@@ -539,7 +548,8 @@ export default function App() {
 
   if (isBlocked) {
     return (
-      <div className="min-h-screen bg-[#F4F7F5] flex items-center justify-center p-4">
+      <div className="min-h-screen season-shell flex items-center justify-center p-4">
+        <SeasonalParticles />
         <div className="max-w-md w-full bg-white border border-red-200 rounded-2xl p-6 sm:p-8 text-center space-y-4 shadow-sm">
           <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto">
             <Ban className="w-6 h-6" />
@@ -573,14 +583,16 @@ export default function App() {
   const activeFarmId = currentFarm?.id ?? data.selectedFarmId;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F6F8F7] text-[#11261E]">
+    <div className="min-h-screen flex flex-col season-shell">
+      <SeasonalParticles />
+
       {/* Top Bar */}
-      <header className="no-print h-14 bg-white/95 backdrop-blur-sm border-b border-[#E2EAE5] px-4 lg:px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
+      <header className="no-print h-14 season-header border-b px-4 lg:px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
         <div className="flex items-center gap-3 shrink-0">
           <button
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
-            className="lg:hidden p-2 rounded-lg text-[#11261E] hover:bg-[#F0F5F2]"
+            className="lg:hidden p-2 rounded-lg text-[var(--season-ink)] hover:bg-[var(--season-surface-soft)]"
             aria-label="Menyuni ochish"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -588,17 +600,22 @@ export default function App() {
           <button
             type="button"
             onClick={() => navigate('dashboard')}
-            className="text-base font-extrabold tracking-tight text-[#11261E] whitespace-nowrap shrink-0 flex items-center gap-2.5"
+            className="text-base font-extrabold tracking-tight text-[var(--season-ink)] whitespace-nowrap shrink-0 flex items-center gap-2.5"
           >
             <img
               src="/assets/aistudio/image_f4228bac.png"
               alt="TOMCHIAQL belgisi"
               referrerPolicy="no-referrer"
-              className="w-8 h-8 rounded-xl object-cover shadow-xs ring-1 ring-[#DCE5DF]"
+              className="w-8 h-8 rounded-xl object-cover shadow-xs ring-1 ring-[var(--season-border)]"
             />
             <span>
               TOMCHIAQL{' '}
-              <span className="font-mono text-xs font-semibold text-[#136F4E]">v2</span>
+              <span
+                className="font-mono text-xs font-semibold"
+                style={{ color: meta.accentHex }}
+              >
+                v2
+              </span>
             </span>
           </button>
         </div>
@@ -636,9 +653,11 @@ export default function App() {
         </div>
       </header>
 
+      <NewYearGarland className="sticky top-14 z-20 -mb-[26px]" />
+
       <div className="flex-1 flex relative">
         {/* Desktop Sidebar */}
-        <aside className="no-print hidden lg:flex w-[268px] shrink-0 bg-white border-r border-[#E2EAE5] flex-col justify-between p-4">
+        <aside className="no-print hidden lg:flex w-[268px] shrink-0 bg-white season-sidebar border-r flex-col justify-between p-4">
           <nav className="space-y-5">
             {NAV_GROUPS.map((group) => (
               <div key={group.label}>
@@ -656,8 +675,8 @@ export default function App() {
                         onClick={() => navigate(item.id)}
                         className={`group w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13.5px] transition-all duration-150 whitespace-nowrap ${
                           active
-                            ? 'bg-[#EBF6F0] text-[#0E573D] font-semibold border border-[#C8E3D4]'
-                            : 'text-[#31483E] font-medium border border-transparent hover:bg-[#F5F9F6] hover:text-[#11261E]'
+                            ? 'bg-[var(--season-accent-soft)] text-[var(--season-accent)] font-semibold border border-[var(--season-border-strong)]'
+                            : 'text-[#31483E] font-medium border border-transparent hover:bg-[var(--season-surface-soft)] hover:text-[var(--season-ink)]'
                         }`}
                       >
                         <span
@@ -676,11 +695,15 @@ export default function App() {
             ))}
           </nav>
 
-          <div className="mt-6 space-y-3">
+          <div className="mt-6 space-y-2.5">
+            <SeasonalSwitcherButton variant="sidebar" onNotify={notify} />
             <PWAInstallButton variant="sidebar" onNotify={notify} />
 
-            <div className="pt-4 border-t border-[#EDF2EF] px-2.5 flex items-center gap-2.5 text-xs text-[#6B8075]">
-              <span className="w-8 h-8 rounded-xl bg-[#E9F5EE] text-[#136F4E] font-bold flex items-center justify-center shrink-0">
+            <div className="pt-4 border-t border-[var(--season-border)] px-2.5 flex items-center gap-2.5 text-xs text-[#6B8075]">
+              <span
+                className="w-8 h-8 rounded-xl font-bold flex items-center justify-center shrink-0"
+                style={{ backgroundColor: meta.softBgHex, color: meta.accentHex }}
+              >
                 {data.profile.name.slice(0, 1).toUpperCase()}
               </span>
               <div className="min-w-0">
@@ -725,8 +748,8 @@ export default function App() {
                             onClick={() => navigate(item.id)}
                             className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-sm ${
                               active
-                                ? 'bg-[#EBF6F0] text-[#0E573D] font-semibold border border-[#C8E3D4]'
-                                : 'text-[#31483E] font-medium hover:bg-[#F5F9F6]'
+                                ? 'bg-[var(--season-accent-soft)] text-[var(--season-accent)] font-semibold border border-[var(--season-border-strong)]'
+                                : 'text-[#31483E] font-medium hover:bg-[var(--season-surface-soft)]'
                             }`}
                           >
                             <span
@@ -745,7 +768,8 @@ export default function App() {
                 ))}
               </nav>
 
-              <div className="pt-3 border-t border-[#EDF2EF] space-y-2.5">
+              <div className="pt-3 border-t border-[var(--season-border)] space-y-2.5">
+                <SeasonalSwitcherButton variant="sidebar" onNotify={notify} />
                 <PWAInstallButton variant="sidebar" onNotify={notify} />
                 <div className="text-center text-[11px] font-mono text-[#6B8075]">
                   TOMCHIAQL v2.0
@@ -756,7 +780,7 @@ export default function App() {
         )}
 
         {/* Main Workspace Content */}
-        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 pt-6 sm:pt-7">
           <div className="max-w-6xl mx-auto space-y-5">
             {authMode === 'demo' && (
               <div className="no-print p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">

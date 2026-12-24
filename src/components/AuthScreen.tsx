@@ -1,8 +1,15 @@
-import React, { useState } from 'react';
-import { ShieldCheck, ArrowRight, Mic, Shield, X, Lock } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ShieldCheck, ArrowRight, Mic, Shield, X, Lock, Snowflake } from 'lucide-react';
 import { getSupabase } from '../lib/supabase';
 import { AdminSession } from '../types';
 import { PWAInstallButton } from './PWAControls';
+import { useSeason } from './SeasonalProvider';
+import {
+  NewYearGarland,
+  PineCornerAccent,
+  SeasonalSwitcherButton,
+  SnowCapOverlay,
+} from './SeasonalEffects';
 
 interface AuthScreenProps {
   onStartDemo: () => void;
@@ -17,12 +24,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   onAdminAuthenticated,
   onNotify,
 }) => {
+  const { activeSeason, meta } = useSeason();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [busy, setBusy] = useState<'login' | 'signup' | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [heroLoaded, setHeroLoaded] = useState(true);
+
+  useEffect(() => {
+    setHeroLoaded(true);
+  }, [activeSeason]);
 
   // Admin panel modal state
   const [showAdminModal, setShowAdminModal] = useState(false);
@@ -139,13 +151,15 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   }
 
   return (
-    <div className="min-h-screen bg-[#F4F7F5] flex items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-5xl grid lg:grid-cols-12 bg-white border border-[#DCE5DF] rounded-2xl overflow-hidden shadow-sm">
+    <div className="min-h-screen season-shell relative flex items-center justify-center p-4 sm:p-6">
+      <NewYearGarland className="fixed top-0 left-0 right-0 z-20" />
+
+      <div className="relative z-10 w-full max-w-5xl grid lg:grid-cols-12 bg-white border border-[var(--season-border)] rounded-2xl overflow-hidden shadow-sm">
         <div className="lg:col-span-5 relative bg-[#0F4D37] text-white p-8 flex flex-col justify-between min-h-[340px] lg:min-h-[580px] overflow-hidden">
           {heroLoaded && (
             <img
-              src="/src/assets/images/uzbek_farm_hero_1796387299596.jpg"
-              alt="O‘zbekiston dalasida tomchilatib sug‘orish"
+              src={meta.heroImage}
+              alt={meta.heroImageAlt}
               referrerPolicy="no-referrer"
               onError={() => setHeroLoaded(false)}
               className="absolute inset-0 w-full h-full object-cover"
@@ -153,24 +167,31 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           )}
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-[#08261B]/95 via-[#0E4330]/75 to-[#08261B]/70"
+            className={`absolute inset-0 ${meta.heroScrimClass}`}
           />
+          <SnowCapOverlay className="absolute top-0 left-0 right-0 z-20 opacity-90" />
+          {activeSeason === 'winter' && (
+            <PineCornerAccent className="absolute top-0 right-0 z-20 w-28 sm:w-32 h-auto opacity-90" />
+          )}
 
           <div className="relative z-10">
-            <div className="flex items-center gap-2.5 mb-6">
-              <img
-                src="/assets/aistudio/image_f4228bac.png"
-                alt="TOMCHIAQL belgisi"
-                referrerPolicy="no-referrer"
-                className="w-10 h-10 rounded-xl object-cover border border-white/25 shadow-sm"
-              />
-              <span className="text-lg font-extrabold tracking-tight">
-                TOMCHIAQL{' '}
-                <span className="font-mono text-xs font-semibold text-emerald-200 ml-1">v2</span>
-              </span>
+            <div className="flex items-center justify-between gap-2 mb-6 pr-6 lg:pr-10">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src="/assets/aistudio/image_f4228bac.png"
+                  alt="TOMCHIAQL belgisi"
+                  referrerPolicy="no-referrer"
+                  className="w-10 h-10 rounded-xl object-cover border border-white/25 shadow-sm shrink-0"
+                />
+                <span className="text-lg font-extrabold tracking-tight whitespace-nowrap">
+                  TOMCHIAQL{' '}
+                  <span className="font-mono text-xs font-semibold text-white/80 ml-1">v2</span>
+                </span>
+              </div>
+              <SeasonalSwitcherButton variant="auth" onNotify={onNotify} />
             </div>
 
-            <div className="mb-6 rounded-xl overflow-hidden border border-white/20 bg-[#051E2C] shadow-md max-w-[270px]">
+            <div className="mb-5 rounded-xl overflow-hidden border border-white/20 bg-[#051E2C] shadow-md max-w-[270px]">
               <img
                 src="/assets/aistudio/image_a8985376.png"
                 alt="TOMCHIAQL rasmiy emblemasi"
@@ -179,12 +200,20 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               />
             </div>
 
+            {activeSeason === 'winter' && (
+              <div className="mb-3 flex items-center gap-1.5 text-xs font-medium text-sky-100">
+                <Snowflake className="w-3.5 h-3.5 text-sky-200 shrink-0" />
+                <span>{meta.bannerTitle}</span>
+              </div>
+            )}
+
             <h1 className="text-2xl sm:text-3xl font-bold leading-tight mb-4">
               Fermerlar uchun raqamli agronomik platforma
             </h1>
-            <p className="text-sm text-emerald-50/90 leading-relaxed mb-6">
-              Sun’iy yo‘ldosh yer xaritasi, sho‘r yuvish va NPK me’yorlari, suv tanqisligi
-              rejasi, subsidiya hisoblagichi hamda ovozli Gemini AI agronom bir joyda.
+            <p className="text-sm text-white/90 leading-relaxed mb-6">
+              {activeSeason === 'winter'
+                ? 'Yangi yilda mo‘l hosil va barakali suv tilaymiz! Sun’iy yo‘ldosh yer xaritasi, sho‘r yuvish va NPK me’yorlari, subsidiya hisoblagichi hamda ovozli Gemini AI agronom bir joyda.'
+                : 'Sun’iy yo‘ldosh yer xaritasi, sho‘r yuvish va NPK me’yorlari, suv tanqisligi rejasi, subsidiya hisoblagichi hamda ovozli Gemini AI agronom bir joyda.'}
             </p>
           </div>
 

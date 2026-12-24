@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { CROP_NAMES, Farm, Field, UserProfile, UZ_REGIONS, WaterLog, WorkspaceData } from '../types';
 import { exportWorkspaceCsv, formatDate, formatHa } from '../lib/geo';
 import { Download, FileCheck2, Printer, QrCode } from 'lucide-react';
+import { SeasonalSettingsCard } from './SeasonalEffects';
 
 interface ReportsViewProps {
   data: WorkspaceData;
@@ -542,8 +543,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-[#11261E]">Sozlamalar</h1>
-        <p className="text-sm text-[#5E7268]">Foydalanuvchi profili va xo‘jalik koordinatalari</p>
+        <p className="text-sm text-[#5E7268]">
+          Fasllar va Yangi yil dizayni, foydalanuvchi profili hamda xo‘jalik koordinatalari
+        </p>
       </div>
+
+      <SeasonalSettingsCard onNotify={onNotify} />
 
       <div className="grid lg:grid-cols-2 gap-5 items-start">
         <form

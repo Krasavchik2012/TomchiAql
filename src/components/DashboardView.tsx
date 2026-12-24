@@ -20,6 +20,8 @@ import {
   MapPin,
   Sprout,
 } from 'lucide-react';
+import { useSeason } from './SeasonalProvider';
+import { SeasonalDashboardBanner, SnowCapOverlay } from './SeasonalEffects';
 
 interface DashboardViewProps {
   data: WorkspaceData;
@@ -38,7 +40,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onWeatherLoaded,
   onNavigate,
 }) => {
+  const { activeSeason, meta } = useSeason();
   const [bannerOk, setBannerOk] = useState(true);
+
+  useEffect(() => {
+    setBannerOk(true);
+  }, [activeSeason]);
 
   useEffect(() => {
     if (!currentFarm || weather || !onWeatherLoaded) return;
@@ -146,26 +153,33 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Seasonal greeting & New Year countdown banner */}
+      <SeasonalDashboardBanner
+        onNavigateAgronomy={() => onNavigate('agronomy')}
+        onNavigateSettings={() => onNavigate('settings')}
+      />
+
       {/* 2-Column Hero Farm Overview Strip */}
       <div className="grid lg:grid-cols-12 gap-5 items-stretch">
-        <div className="lg:col-span-7 bg-white border border-[#E2EAE5] rounded-2xl p-6 flex flex-col justify-between gap-5">
+        <div className="relative overflow-hidden lg:col-span-7 bg-white border border-[var(--season-border)] rounded-2xl p-6 flex flex-col justify-between gap-5">
+          <SnowCapOverlay className="absolute top-0 left-0 right-0 opacity-75" />
           <div>
             <div className="text-xs font-medium text-[#5E7268]">
               {currentFarm
                 ? `${currentFarm.location || 'Koordinata bo‘yicha'} · ${currentFarm.lat.toFixed(3)}, ${currentFarm.lon.toFixed(3)}`
                 : 'Xo‘jalik tanlanmagan'}
             </div>
-            <h1 className="text-2xl sm:text-[26px] font-bold text-[#11261E] mt-1">
+            <h1 className="text-2xl sm:text-[26px] font-bold text-[var(--season-ink)] mt-1">
               {currentFarm ? currentFarm.name : 'Boshqaruv paneli'}
             </h1>
             {weather?.current ? (
               <div className="mt-2.5 text-xs sm:text-sm text-[#3C5349] tabular-nums">
-                Havo: <strong className="text-[#11261E]">{Math.round(weather.current.temperature_2m)}°C</strong>
+                Havo: <strong className="text-[var(--season-ink)]">{Math.round(weather.current.temperature_2m)}°C</strong>
                 <span className="mx-2 text-[#A0B0A7]">·</span>
-                Namlik: <strong className="text-[#11261E]">{weather.current.relative_humidity_2m}%</strong>
+                Namlik: <strong className="text-[var(--season-ink)]">{weather.current.relative_humidity_2m}%</strong>
                 <span className="mx-2 text-[#A0B0A7]">·</span>
                 ET₀:{' '}
-                <strong className="text-[#136F4E]">
+                <strong style={{ color: meta.accentHex }}>
                   {weather.daily?.et0_fao_evapotranspiration?.[0] ?? '—'} mm/kun
                 </strong>
               </div>
@@ -180,25 +194,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('planner')}
-              className="px-4 py-2.5 rounded-xl bg-[#136F4E] hover:bg-[#0E573D] text-white text-sm font-semibold whitespace-nowrap shrink-0 transition-colors"
+              className="px-4 py-2.5 rounded-xl text-white text-sm font-semibold whitespace-nowrap shrink-0 transition-all hover:brightness-95"
+              style={{ backgroundColor: meta.accentHex }}
             >
               Suv ehtiyojini hisoblash
             </button>
             <button
               type="button"
               onClick={() => onNavigate('assistant')}
-              className="px-4 py-2.5 rounded-xl bg-[#F4F8F5] hover:bg-[#E7F2EC] text-[#11261E] border border-[#D4E0D9] text-sm font-semibold whitespace-nowrap shrink-0 transition-colors"
+              className="px-4 py-2.5 rounded-xl bg-[var(--season-surface-soft)] hover:brightness-97 text-[var(--season-ink)] border border-[var(--season-border)] text-sm font-semibold whitespace-nowrap shrink-0 transition-all"
             >
               Ovozli AI agronom
             </button>
           </div>
         </div>
 
-        <div className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#DCE5DF] min-h-[170px] bg-gradient-to-br from-[#136F4E] to-[#0B3E2B]">
+        <div
+          className={`lg:col-span-5 relative rounded-2xl overflow-hidden border border-[var(--season-border)] min-h-[170px] ${meta.bannerGradientClass}`}
+        >
+          <SnowCapOverlay className="absolute top-0 left-0 right-0 z-10 opacity-90" />
           {bannerOk && (
             <img
-              src="/src/assets/images/drip_field_banner_1796387301333.jpg"
-              alt="Sug‘oriladigan ekin dalalari"
+              src={meta.bannerImage}
+              alt={meta.bannerImageAlt}
               referrerPolicy="no-referrer"
               onError={() => setBannerOk(false)}
               className="w-full h-full lg:h-full object-cover min-h-[170px]"
@@ -210,7 +228,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           />
           <div className="absolute bottom-4 left-4 right-4 text-white flex items-end justify-between gap-3">
             <div>
-              <div className="text-xs text-emerald-100">Faol yer fondi</div>
+              <div className="text-xs text-white/85">Faol yer fondi</div>
               <div className="text-lg font-bold tabular-nums">
                 {farmFields.length} ta dala · {formatHa(totalArea)} ga
               </div>
