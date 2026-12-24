@@ -45,6 +45,8 @@ export function createEmptyWorkspace(name = 'Fermer'): WorkspaceData {
     economicPlans: [],
     agroTasks: [],
     pumpExpenses: [],
+    rotationPlans: [],
+    voiceDiaryLogs: [],
     profile: { name, role: 'admin' },
     selectedFarmId: null,
   };
@@ -330,6 +332,17 @@ export function createDemoWorkspace(): WorkspaceData {
         notes: '15 kVt elektr nasos · 10 soatlik sug‘orish',
       },
     ],
+    rotationPlans: [],
+    voiceDiaryLogs: [
+      {
+        id: 'demo-voice-1',
+        farmId,
+        rawText: 'Bug‘doy maydoni A da namlik 34%, harorat 18 daraja.',
+        summary: 'Bug‘doy maydoni A: namlik 34%, harorat 18°C saqlandi.',
+        actionsCount: 1,
+        createdAt: daysAgo(0),
+      },
+    ],
     profile: { name: 'Hakamlar uchun namoyish', role: 'viewer' },
     selectedFarmId: farmId,
   };
@@ -362,6 +375,8 @@ function normalizeWorkspace(raw: Partial<WorkspaceData> | null, fallbackName = '
   if (!Array.isArray(merged.economicPlans)) merged.economicPlans = [];
   if (!Array.isArray(merged.agroTasks)) merged.agroTasks = [];
   if (!Array.isArray(merged.pumpExpenses)) merged.pumpExpenses = [];
+  if (!Array.isArray(merged.rotationPlans)) merged.rotationPlans = [];
+  if (!Array.isArray(merged.voiceDiaryLogs)) merged.voiceDiaryLogs = [];
   if (!merged.farms.some((f) => f.id === merged.selectedFarmId)) {
     merged.selectedFarmId = merged.farms[0]?.id ?? null;
   }

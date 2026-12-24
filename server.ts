@@ -202,6 +202,37 @@ interface ChatGroupMessageRecord {
   createdAt: string;
 }
 
+interface WaterExchangeRecord {
+  id: string;
+  kind: "offer" | "request" | "swap";
+  canalName: string;
+  region: string;
+  date: string;
+  timeSlot: string;
+  hours: number;
+  authorName: string;
+  contactNote: string;
+  description: string;
+  status: "open" | "reserved";
+  reservedBy?: string;
+  createdAt: string;
+}
+
+interface WaterIncidentRecord {
+  id: string;
+  type: "canal_leak" | "pipe_burst" | "saline_seep" | "waste";
+  severity: "low" | "medium" | "high";
+  title: string;
+  description: string;
+  lat: number;
+  lon: number;
+  reporterName: string;
+  status: "open" | "resolved";
+  photoDataUrl?: string;
+  createdAt: string;
+  resolvedAt?: string;
+}
+
 interface PlatformStore {
   admin: AdminCredentialRecord | null;
   users: Record<string, TrackedUserRecord>;
@@ -211,6 +242,8 @@ interface PlatformStore {
   chatSecrets: Record<string, string>;
   chatGroups: ChatGroupRecord[];
   groupMessages: Record<string, ChatGroupMessageRecord[]>;
+  waterExchanges: WaterExchangeRecord[];
+  waterIncidents: WaterIncidentRecord[];
 }
 
 const DATA_DIR = path.resolve(__dirname, ".data");
@@ -256,6 +289,8 @@ function createDefaultStore(): PlatformStore {
     chatSecrets: {},
     chatGroups: createDefaultChatGroups(),
     groupMessages: {},
+    waterExchanges: [],
+    waterIncidents: [],
   };
 }
 
@@ -288,6 +323,12 @@ function loadPlatformStore(): PlatformStore {
         parsed.groupMessages && typeof parsed.groupMessages === "object"
           ? parsed.groupMessages
           : {},
+      waterExchanges: Array.isArray(parsed.waterExchanges)
+        ? parsed.waterExchanges.slice(0, 200)
+        : [],
+      waterIncidents: Array.isArray(parsed.waterIncidents)
+        ? parsed.waterIncidents.slice(0, 200)
+        : [],
     };
   } catch (err) {
     console.warn("[store] Failed to load platform_store.json, starting fresh:", err);
@@ -379,6 +420,12 @@ async function loadInitialPlatformStore(): Promise<PlatformStore> {
           parsed.groupMessages && typeof parsed.groupMessages === "object"
             ? { ...localStore.groupMessages, ...parsed.groupMessages }
             : localStore.groupMessages,
+        waterExchanges: Array.isArray(parsed.waterExchanges)
+          ? parsed.waterExchanges
+          : localStore.waterExchanges,
+        waterIncidents: Array.isArray(parsed.waterIncidents)
+          ? parsed.waterIncidents
+          : localStore.waterIncidents,
       };
     }
 
@@ -1744,6 +1791,299 @@ async function startServer() {
       console.error("[/api/ai/transcribe] error:", err);
       return res.status(500).json({ error: message });
     }
+  });
+
+  // AI Ovozli Dala Kundaligi (tabiiy o'zbek tilidagi gapdan strukturali yozuvlar ajratish)
+  app.post("/api/ai/voice-diary", async (req, res) => {
+    if (!enforceNotBlocked(req, res)) return;
+    try {
+      const { text, fields } = req.body ?? {};
+      const cleanText = String(text ?? "").trim();
+      if (cleanText.length < 3) {
+        return res.status(400).json({ error: "Kundalik matni juda qisqa." });
+      }
+      if (cleanText.length > 2000) {
+        return res.status(400).json({ error: "Matn 2000 belgidan oshmasligi kerak." });
+      }
+
+      const safeFields = Array.isArray(fields)
+        ? fields.slice(0, 40).map((f: Record<string, unknown>) => ({
+            id: String(f.id ?? ""),
+            name: String(f.name ?? ""),
+            crop: String(f.crop ?? ""),
+            areaHa: Number(f.areaHa ?? 0),
+          }))
+        : [];
+
+      store.metrics.aiAssistantCount += 1;
+      schedulePlatformStoreWrite(store);
+
+      const ai = getGeminiClient();
+      const interaction = await ai.interactions.create({
+        model: "gemini-helium",
+        store: false,
+        system_instruction:
+          "Siz TOMCHIAQL O'zbekiston agroplatformasining ovozli dala kundaligi tahlilchisisiz. " +
+          "Fermerning o'zbekcha (lotin yoki kirill) tabiiy gapidan quyidagi strukturali yozuvlarni ajrating: " +
+          "tuproq namligi/harorati (sensors), sug'orilgan suv hajmi (waterLogs — 1 kub = 1000 litr), " +
+          "nasos ishlashi/elektr/dizel xarajati (pumpExpenses), bajarilgan yoki rejadagi agro-vazifa (agroTasks), " +
+          "hamda boshqa kuzatuv izohi (observations). " +
+          "Faqat foydalanuvchi aniq aytgan qiymatlarni kiriting — taxminiy yoki uydirma raqam yozmang! " +
+          "Dala nomini berilgan dalalar ro'yxatidan eng mosiga bog'lang (fieldId va fieldName). " +
+          "Agar bitta dalagina berilgan bo'lsa va foydalanuvchi dala nomini aytmagan bo'lsa, o'sha yagona dalaga bog'lang. " +
+          "Agar dala aniq bo'lmasa fieldId bo'sh qoldiring.",
+        input:
+          `MAVJUD DALALAR RO'YXATI:\n${JSON.stringify(safeFields, null, 2)}\n\n` +
+          `FERMERNING XABARI:\n${cleanText}`,
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: {
+            type: "object",
+            properties: {
+              summary: {
+                type: "string",
+                description: "Short Uzbek Latin summary of extracted actions.",
+              },
+              sensorEntries: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    fieldId: { type: "string" },
+                    fieldName: { type: "string" },
+                    moisture: { type: "number" },
+                    soilTemp: { type: "number" },
+                  },
+                  required: ["fieldId", "fieldName", "moisture", "soilTemp"],
+                },
+              },
+              waterLogs: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    fieldId: { type: "string" },
+                    fieldName: { type: "string" },
+                    liters: { type: "number" },
+                    source: { type: "string" },
+                  },
+                  required: ["fieldId", "fieldName", "liters", "source"],
+                },
+              },
+              pumpExpenses: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    fieldId: { type: "string" },
+                    fieldName: { type: "string" },
+                    pumpType: { type: "string", enum: ["electric", "diesel"] },
+                    hours: { type: "number" },
+                    ratePerHr: { type: "number" },
+                    unitPriceUzs: { type: "number" },
+                    notes: { type: "string" },
+                  },
+                  required: ["fieldId", "fieldName", "pumpType", "hours", "notes"],
+                },
+              },
+              agroTasks: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    fieldId: { type: "string" },
+                    fieldName: { type: "string" },
+                    title: { type: "string" },
+                    category: {
+                      type: "string",
+                      enum: ["irrigation", "fertilizer", "cultivation", "protection", "harvest"],
+                    },
+                    done: { type: "boolean" },
+                    dueDate: { type: "string" },
+                  },
+                  required: ["fieldId", "fieldName", "title", "category", "done"],
+                },
+              },
+              observations: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    fieldId: { type: "string" },
+                    fieldName: { type: "string" },
+                    note: { type: "string" },
+                  },
+                  required: ["fieldId", "fieldName", "note"],
+                },
+              },
+            },
+            required: [
+              "summary",
+              "sensorEntries",
+              "waterLogs",
+              "pumpExpenses",
+              "agroTasks",
+              "observations",
+            ],
+          },
+        },
+      });
+
+      const rawOutput = (interaction.output_text ?? "").trim();
+      if (!rawOutput) {
+        return res.status(502).json({ error: "AI javobi bo'sh qaytdi." });
+      }
+      const parsed = JSON.parse(rawOutput);
+      return res.json(parsed);
+    } catch (err) {
+      const message = formatFriendlyAiError(err);
+      console.error("[/api/ai/voice-diary] error:", err);
+      return res.status(500).json({ error: message });
+    }
+  });
+
+  // --- Mahalla / Ariq Suv Navbati Birjasi ---
+  app.get("/api/community/exchanges", (_req, res) => {
+    const items = [...store.waterExchanges].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+    return res.json({ items });
+  });
+
+  app.post("/api/community/exchanges", (req, res) => {
+    if (!enforceNotBlocked(req, res)) return;
+    const b = req.body ?? {};
+    const canalName = String(b.canalName ?? "").trim().slice(0, 120);
+    const region = String(b.region ?? "").trim().slice(0, 80);
+    const date = String(b.date ?? "").trim().slice(0, 20);
+    const timeSlot = String(b.timeSlot ?? "").trim().slice(0, 40);
+    const hours = Number(b.hours ?? 0);
+    const authorName = String(b.authorName ?? "Fermer").trim().slice(0, 80) || "Fermer";
+    const contactNote = String(b.contactNote ?? "").trim().slice(0, 120);
+    const description = String(b.description ?? "").trim().slice(0, 400);
+    const kind = b.kind === "request" || b.kind === "swap" ? b.kind : "offer";
+
+    if (!canalName || !date || !Number.isFinite(hours) || hours <= 0 || hours > 48) {
+      return res.status(400).json({
+        error: "Kanal nomi, sana va soat miqdori (1–48) to'g'ri kiritilishi shart.",
+      });
+    }
+
+    const record: WaterExchangeRecord = {
+      id: crypto.randomUUID(),
+      kind,
+      canalName,
+      region: region || "O‘zbekiston",
+      date,
+      timeSlot: timeSlot || "Kelishuv bo‘yicha",
+      hours: Number(hours.toFixed(1)),
+      authorName,
+      contactNote,
+      description,
+      status: "open",
+      createdAt: new Date().toISOString(),
+    };
+    store.waterExchanges.unshift(record);
+    store.waterExchanges = store.waterExchanges.slice(0, 200);
+    schedulePlatformStoreWrite(store);
+    return res.status(201).json({ item: record });
+  });
+
+  app.patch("/api/community/exchanges/:id", (req, res) => {
+    if (!enforceNotBlocked(req, res)) return;
+    const item = store.waterExchanges.find((x) => x.id === req.params.id);
+    if (!item) return res.status(404).json({ error: "E'lon topilmadi." });
+    const nextStatus = req.body?.status === "open" ? "open" : "reserved";
+    item.status = nextStatus;
+    item.reservedBy =
+      nextStatus === "reserved"
+        ? String(req.body?.reservedBy ?? "Fermer").trim().slice(0, 80)
+        : undefined;
+    schedulePlatformStoreWrite(store);
+    return res.json({ item });
+  });
+
+  app.delete("/api/community/exchanges/:id", (req, res) => {
+    if (!enforceNotBlocked(req, res)) return;
+    const before = store.waterExchanges.length;
+    store.waterExchanges = store.waterExchanges.filter((x) => x.id !== req.params.id);
+    if (store.waterExchanges.length === before) {
+      return res.status(404).json({ error: "E'lon topilmadi." });
+    }
+    schedulePlatformStoreWrite(store);
+    return res.json({ ok: true });
+  });
+
+  // --- Suv Isrofi va Avariya Xaritasi ---
+  app.get("/api/community/incidents", (_req, res) => {
+    const items = [...store.waterIncidents].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+    return res.json({ items });
+  });
+
+  app.post("/api/community/incidents", (req, res) => {
+    if (!enforceNotBlocked(req, res)) return;
+    const b = req.body ?? {};
+    const validTypes = ["canal_leak", "pipe_burst", "saline_seep", "waste"] as const;
+    const validSeverities = ["low", "medium", "high"] as const;
+    const type = validTypes.includes(b.type) ? b.type : "canal_leak";
+    const severity = validSeverities.includes(b.severity) ? b.severity : "medium";
+    const title = String(b.title ?? "").trim().slice(0, 120);
+    const description = String(b.description ?? "").trim().slice(0, 500);
+    const lat = Number(b.lat);
+    const lon = Number(b.lon);
+    const reporterName = String(b.reporterName ?? "Fermer").trim().slice(0, 80) || "Fermer";
+    const rawPhoto = typeof b.photoDataUrl === "string" ? b.photoDataUrl : "";
+    const photoDataUrl =
+      rawPhoto.startsWith("data:image/") && rawPhoto.length <= 450000 ? rawPhoto : undefined;
+
+    if (!title || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+      return res.status(400).json({
+        error: "Muammo sarlavhasi va xaritadagi koordinatalar majburiy.",
+      });
+    }
+
+    const record: WaterIncidentRecord = {
+      id: crypto.randomUUID(),
+      type,
+      severity,
+      title,
+      description,
+      lat,
+      lon,
+      reporterName,
+      status: "open",
+      photoDataUrl,
+      createdAt: new Date().toISOString(),
+    };
+    store.waterIncidents.unshift(record);
+    store.waterIncidents = store.waterIncidents.slice(0, 200);
+    schedulePlatformStoreWrite(store);
+    return res.status(201).json({ item: record });
+  });
+
+  app.patch("/api/community/incidents/:id", (req, res) => {
+    if (!enforceNotBlocked(req, res)) return;
+    const item = store.waterIncidents.find((x) => x.id === req.params.id);
+    if (!item) return res.status(404).json({ error: "Nuqta topilmadi." });
+    const nextStatus = req.body?.status === "open" ? "open" : "resolved";
+    item.status = nextStatus;
+    item.resolvedAt = nextStatus === "resolved" ? new Date().toISOString() : undefined;
+    schedulePlatformStoreWrite(store);
+    return res.json({ item });
+  });
+
+  app.delete("/api/community/incidents/:id", (req, res) => {
+    if (!enforceNotBlocked(req, res)) return;
+    const before = store.waterIncidents.length;
+    store.waterIncidents = store.waterIncidents.filter((x) => x.id !== req.params.id);
+    if (store.waterIncidents.length === before) {
+      return res.status(404).json({ error: "Nuqta topilmadi." });
+    }
+    schedulePlatformStoreWrite(store);
+    return res.json({ ok: true });
   });
 
   // AI Javobni ovozda o'qib berish (Gemini TTS)

@@ -30,7 +30,11 @@ export type ViewId =
   | 'library'
   | 'learning'
   | 'reports'
-  | 'settings';
+  | 'settings'
+  | 'voiceDiary'
+  | 'simulator'
+  | 'rotation'
+  | 'exchange';
 
 export interface GeoPolygon {
   type: 'Polygon' | 'MultiPolygon';
@@ -239,6 +243,80 @@ export interface PumpExpenseLog {
   notes: string;
 }
 
+export type RotationCropId =
+  | 'wheat'
+  | 'cotton'
+  | 'maize'
+  | 'tomato'
+  | 'rice'
+  | 'orchard'
+  | 'mungbean'
+  | 'alfalfa'
+  | 'sunflower'
+  | 'other';
+
+export interface CropRotationYearPlan {
+  year: number;
+  crop: RotationCropId;
+  reason: string;
+}
+
+export interface CropRotationPlan {
+  id: string;
+  farmId: string;
+  fieldId: string;
+  fieldName: string;
+  areaHa: number;
+  baseCrop: CropType;
+  years: CropRotationYearPlan[];
+  soilScoreDelta: number;
+  fertilizerSavingPercent: number;
+  waterSavingM3: number;
+  updatedAt: string;
+}
+
+export interface VoiceDiaryEntry {
+  id: string;
+  farmId: string;
+  rawText: string;
+  summary: string;
+  actionsCount: number;
+  createdAt: string;
+}
+
+export interface WaterExchangeListing {
+  id: string;
+  kind: 'offer' | 'request' | 'swap';
+  canalName: string;
+  region: string;
+  date: string;
+  timeSlot: string;
+  hours: number;
+  authorName: string;
+  contactNote: string;
+  description: string;
+  status: 'open' | 'reserved';
+  reservedBy?: string;
+  createdAt: string;
+}
+
+export type WaterIncidentType = 'canal_leak' | 'pipe_burst' | 'saline_seep' | 'waste';
+
+export interface WaterIncidentReport {
+  id: string;
+  type: WaterIncidentType;
+  severity: 'low' | 'medium' | 'high';
+  title: string;
+  description: string;
+  lat: number;
+  lon: number;
+  reporterName: string;
+  status: 'open' | 'resolved';
+  photoDataUrl?: string;
+  createdAt: string;
+  resolvedAt?: string;
+}
+
 export interface UserProfile {
   name: string;
   role: 'admin' | 'manager' | 'viewer';
@@ -259,6 +337,8 @@ export interface WorkspaceData {
   economicPlans: EconomicPlan[];
   agroTasks: AgroTask[];
   pumpExpenses: PumpExpenseLog[];
+  rotationPlans: CropRotationPlan[];
+  voiceDiaryLogs: VoiceDiaryEntry[];
   profile: UserProfile;
   selectedFarmId: string | null;
 }

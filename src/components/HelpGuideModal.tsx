@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  ArrowLeftRight,
   ArrowRight,
   BadgePercent,
   BarChart2,
@@ -24,10 +25,13 @@ import {
   LayoutGrid,
   Map as MapIcon,
   MessageSquare,
+  Mic,
+  RefreshCw,
   ScanSearch,
   Search,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
   Snowflake,
   Sprout,
   X,
@@ -556,12 +560,96 @@ const FEATURE_GUIDES: FeatureGuideItem[] = [
     iconTile: 'bg-emerald-100 text-emerald-700',
     keywords: 'kirish login royxatdan otish bulut lokal namoyish demo email parol',
   },
+  {
+    id: 'voiceDiary',
+    navView: 'voiceDiary',
+    group: 'ai',
+    groupLabel: 'AI va media',
+    title: 'Ovozli dala kundaligi',
+    shortDesc: 'Bir og‘iz gap bilan namlik, suv sarfi, nasos va vazifani avtomatik yozish',
+    purpose:
+      'Fermerning qo‘li band yoki loy bo‘lganda yozib o‘tirmasdan mikrofon orqali gapirib ma’lumot kiritish uchun yaratilgan. AI gapni tahlil qilib, mos jurnallarga o‘zi ajratadi.',
+    steps: [
+      'Mikrofon tugmasini bosib, dala nomi va kuzatilgan raqamlarni oddiy tilda ayting (yoki yozing).',
+      'AI ajratib bergan natijani (namlik, harorat, suv kubi, nasos soati, vazifa) ekranda tekshiring.',
+      '«Barchasini saqlash» tugmasini bosing — ma’lumotlar bir vaqtda barcha kerakli jurnallarga tushadi.',
+    ],
+    tip: 'Dala nomini aniq aytsangiz (masalan: «Paxta maydoni B da namlik 30%, nasos 4 soat ishladi»), tizim darhol o‘sha dalaga bog‘laydi.',
+    icon: Mic,
+    iconTile: 'bg-sky-100 text-[#135E7A]',
+    keywords: 'ovozli kundalik mikrofon gap yozish avtomatik ai jurnal namlik nasos',
+  },
+  {
+    id: 'simulator',
+    navView: 'simulator',
+    group: 'water',
+    groupLabel: 'Suv, iqlim va agro',
+    title: '«Nima bo‘ladi?» mavsum simulyatori',
+    shortDesc: 'Suv tanqisligi, issiqlik va narx o‘zgarganda hosil hamda foydani jonli tekshirish',
+    purpose:
+      'Mavsum boshlanishidan oldin qurg‘oqchilik, harorat ko‘tarilishi yoki elektr narxi oshishiga tayyorgarlik ko‘rish va egatlab hamda tomchilatib sug‘orish farqini solishtirish uchun.',
+    steps: [
+      'Tayyor ssenariylardan birini tanlang (masalan: «Qurg‘oqchilik (−35% suv, +3°C)») yoki slayderlarni o‘zingiz suring.',
+      'Sug‘orish usulini almashtirib, sof foyda va tejalgan suv qanday o‘zgarishini darhol ko‘ring.',
+      'Dalalar jadvalidagi xavf darajasi va muqobil ekin tavsiyalariga amal qiling.',
+    ],
+    tip: 'Ushbu bo‘lim hakamlar yoki investorlar oldida tomchilatib sug‘orish foydasini jonli isbotlash uchun juda qulay.',
+    icon: SlidersHorizontal,
+    iconTile: 'bg-indigo-100 text-indigo-700',
+    keywords: 'simulyator nima boladi qurgokchilik ssenariy slayder foyda xavf',
+  },
+  {
+    id: 'rotation',
+    navView: 'rotation',
+    group: 'water',
+    groupLabel: 'Suv, iqlim va agro',
+    title: '3 yillik almashlab ekish (sevooborot)',
+    shortDesc: 'Tuproqni tiklash va o‘g‘it hamda suvni tejaydigan ko‘p yillik reja',
+    purpose:
+      'Bitta ekinni har yili ketma-ket ekib tuproqni charchatmaslik uchun dukkakli (mosh, beda) va sho‘rga chidamli ekinlardan foydalanish rejasini tuzadi.',
+    steps: [
+      'Kerakli dalani tanlang — tizim joriy ekin va sho‘rlanish (EC) ko‘rsatkichini o‘zi oladi.',
+      '«Optimal reja» tugmasini bosing yoki 3 yil uchun ekinlarni qo‘lda almashtirib ko‘ring.',
+      'Tuproq unumdorligi, azotli o‘g‘it tejami (%) va 3 yillik suv farqini ko‘rib «Rejani saqlash»ni bosing.',
+    ],
+    tip: 'Sho‘rlangan (EC ≥ 5) dalalarda beda va mosh qo‘shish yer holatini tiklab, o‘g‘it xarajatini kamaytiradi.',
+    icon: RefreshCw,
+    iconTile: 'bg-lime-100 text-emerald-700',
+    keywords: 'sevooborot almashlab ekish 3 yillik beda mosh tuproq unumdorlik',
+  },
+  {
+    id: 'exchange',
+    navView: 'exchange',
+    group: 'water',
+    groupLabel: 'Suv, iqlim va agro',
+    title: 'Suv birjasi va isrof xaritasi',
+    shortDesc: 'Qo‘shni fermerlar bilan suv navbatini almashish va avariya nuqtalarini belgilash',
+    purpose:
+      'Bir ariqdagi ortiqcha suv soatlarini boshqa muhtoj fermerlarga berish/almashish hamda kanal yorilishi, quvur oqishi yoki suv isrofini umumiy xaritada ko‘rsatish uchun.',
+    steps: [
+      '«Navbat almashish» bo‘limida suv berish, so‘rash yoki almashtirish e’lonini joylashtiring yoki boshqanikini «Band qilish» bilan qabul qiling.',
+      '«Isrof xaritasi»da xaritadan nuqta bosib (yoki «GPS olish» tugmasi bilan) avariya, tavsif va rasm qo‘shing.',
+      'Muammo bartaraf etilgach «Tuzatildi» tugmasini bosing — nuqta yashil rangga o‘tadi.',
+    ],
+    tip: 'E’lonlar va xarita nuqtalari barcha foydalanuvchilarga umumiy ko‘rinadi, shuning uchun mahalla suv xo‘jaligini muvofiqlashtirish osonlashadi.',
+    icon: ArrowLeftRight,
+    iconTile: 'bg-sky-100 text-cyan-800',
+    keywords: 'birja navbat almashish ariq avariya isrof xarita sizot quvur gps',
+  },
 ];
 
 const FAQ_ITEMS: { q: string; a: string }[] = [
   {
+    q: 'Ovozli dala kundaligi qanday ishlaydi — gapirsam o‘zi yozadimi?',
+    a: 'Ha. «Ovozli dala kundaligi» bo‘limida mikrofonni bosib «Paxta maydoni B da namlik 30%, nasos 4 soat ishladi» desangiz, AI gapni tushunib namlik jurnali va nasos xarajatiga ajratib ko‘rsatadi. Siz tekshirib «Barchasini saqlash»ni bossangiz kifoya.',
+  },
+  {
+    q: '«Nima bo‘ladi?» simulyatorida haqiqiy ma’lumotlarim ishlatiladimi?',
+    a: 'Ha, agar dalalaringiz kiritilgan bo‘lsa, simulyator o‘zingizning ekinlaringiz, gektaringiz va sho‘rlanish darajangiz asosida hisoblaydi. Dala yo‘q bo‘lsa, sinab ko‘rish uchun shartli misol ko‘rsatiladi.',
+  },
+  {
     q: 'Saytdan foydalanish uchun qimmat datchik yoki Arduino kerakmi?',
-    a: 'Yo‘q, shart emas. TOMCHIAQL qurilmasiz ham to‘liq ishlaydi: tuproq namligini qo‘lda kiritishingiz, maydonni xaritada chizishingiz, ob-havo va AI tahlillaridan foydalanishingiz mumkin.',
+    a: 'Yo‘q, shart emas. TOMCHIAQL qurilmasiz ham to‘liq ishlaydi: tuproq namligini qo‘lda yoki ovoz bilan kiritishingiz, maydonni xaritada chizishingiz, ob-havo va AI tahlillaridan foydalanishingiz mumkin.',
   },
   {
     q: 'Birinchi marta kirdim — nimadan boshlashim kerak?',

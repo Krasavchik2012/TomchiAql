@@ -12,12 +12,16 @@ import { formatDate, formatHa, getLatestSensor } from '../lib/geo';
 import {
   Activity,
   AlertTriangle,
+  ArrowLeftRight,
   ArrowRight,
   BadgePercent,
   Clock,
   Droplets,
   FlaskConical,
   MapPin,
+  Mic,
+  RefreshCw,
+  SlidersHorizontal,
   Sprout,
 } from 'lucide-react';
 import { useSeason } from './SeasonalProvider';
@@ -355,6 +359,85 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
           <div className="text-xs text-[#5E7268] mt-1">
             Davlat subsidiyasi bilan qoplanish muddati va sof foyda tahlili
+          </div>
+        </button>
+      </div>
+
+      {/* Yangi avlod aqlli modullar */}
+      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <button
+          type="button"
+          onClick={() => onNavigate('voiceDiary')}
+          className="text-left bg-white border border-[var(--season-border)] hover:border-[var(--season-accent)] hover:-translate-y-0.5 hover:shadow-sm rounded-2xl p-4 transition-all duration-150"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#135E7A]">Ovozli dala kundaligi</span>
+            <span className="w-8 h-8 rounded-xl bg-sky-100 text-[#135E7A] flex items-center justify-center shrink-0">
+              <Mic className="w-4 h-4" />
+            </span>
+          </div>
+          <div className="text-sm font-bold text-[var(--season-ink)] mt-2">
+            Gapiring — AI o‘zi yozadi
+          </div>
+          <div className="text-xs text-[#5E7268] mt-1">
+            Namlik, suv kubi va nasos soatini ovoz orqali jurnallarga kiritish
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('simulator')}
+          className="text-left bg-white border border-[var(--season-border)] hover:border-indigo-300 hover:-translate-y-0.5 hover:shadow-sm rounded-2xl p-4 transition-all duration-150"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-indigo-700">Mavsum simulyatori</span>
+            <span className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+              <SlidersHorizontal className="w-4 h-4" />
+            </span>
+          </div>
+          <div className="text-sm font-bold text-[var(--season-ink)] mt-2">
+            «Nima bo‘ladi?» tahlili
+          </div>
+          <div className="text-xs text-[#5E7268] mt-1">
+            Suv tanqisligi va issiqlikda hosil hamda foyda o‘zgarishini sinash
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('rotation')}
+          className="text-left bg-white border border-[var(--season-border)] hover:border-emerald-300 hover:-translate-y-0.5 hover:shadow-sm rounded-2xl p-4 transition-all duration-150"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-emerald-700">3 yillik sevooborot</span>
+            <span className="w-8 h-8 rounded-xl bg-lime-100 text-emerald-700 flex items-center justify-center shrink-0">
+              <RefreshCw className="w-4 h-4" />
+            </span>
+          </div>
+          <div className="text-sm font-bold text-[var(--season-ink)] mt-2">
+            Almashlab ekish rejasi
+          </div>
+          <div className="text-xs text-[#5E7268] mt-1">
+            Tuproqni tiklash, mosh/beda orqali o‘g‘it va suvni tejash
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('exchange')}
+          className="text-left bg-white border border-[var(--season-border)] hover:border-cyan-300 hover:-translate-y-0.5 hover:shadow-sm rounded-2xl p-4 transition-all duration-150"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-cyan-800">Suv birjasi va isrof</span>
+            <span className="w-8 h-8 rounded-xl bg-sky-100 text-cyan-800 flex items-center justify-center shrink-0">
+              <ArrowLeftRight className="w-4 h-4" />
+            </span>
+          </div>
+          <div className="text-sm font-bold text-[var(--season-ink)] mt-2">
+            Navbat almashish xaritasi
+          </div>
+          <div className="text-xs text-[#5E7268] mt-1">
+            Ortiqcha suv soatini berish va avariya nuqtalarini belgilash
           </div>
         </button>
       </div>

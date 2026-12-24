@@ -4,6 +4,7 @@ import {
   AdminSession,
   AgroTask,
   CalcRun,
+  CropRotationPlan,
   DiagnosisRecord,
   EconomicPlan,
   Farm,
@@ -17,6 +18,7 @@ import {
   SensorReading,
   UserProfile,
   ViewId,
+  VoiceDiaryEntry,
   WaterLog,
   WaterRotation,
   WeatherResponse,
@@ -53,6 +55,10 @@ import { ChatView } from './components/ChatView';
 import { LibraryView } from './components/LibraryView';
 import { LearningView } from './components/LearningView';
 import { ReportsView, SettingsView } from './components/ReportsAndSettings';
+import { VoiceDiaryView } from './components/VoiceDiaryView';
+import { SimulatorView } from './components/SimulatorView';
+import { CropRotationView } from './components/CropRotationView';
+import { WaterExchangeView } from './components/WaterExchangeView';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
 import {
   NewYearGarland,
@@ -87,6 +93,10 @@ import {
   X,
   LogOut,
   Ban,
+  Mic,
+  SlidersHorizontal,
+  RefreshCw,
+  ArrowLeftRight,
 } from 'lucide-react';
 
 type AuthMode = 'signed_out' | 'demo' | 'local' | 'supabase';
@@ -202,11 +212,39 @@ const NAV_GROUPS: {
         iconTile: 'bg-sky-100 text-amber-700',
         iconActiveTile: 'bg-sky-600 text-white',
       },
+      {
+        id: 'simulator',
+        title: 'Mavsum simulyatori',
+        icon: SlidersHorizontal,
+        iconTile: 'bg-indigo-100 text-indigo-700',
+        iconActiveTile: 'bg-indigo-600 text-white',
+      },
+      {
+        id: 'rotation',
+        title: '3 yillik sevooborot',
+        icon: RefreshCw,
+        iconTile: 'bg-lime-100 text-emerald-700',
+        iconActiveTile: 'bg-emerald-700 text-white',
+      },
+      {
+        id: 'exchange',
+        title: 'Suv birjasi va isrof',
+        icon: ArrowLeftRight,
+        iconTile: 'bg-sky-100 text-cyan-800',
+        iconActiveTile: 'bg-cyan-700 text-white',
+      },
     ],
   },
   {
     label: 'AI va media',
     items: [
+      {
+        id: 'voiceDiary',
+        title: 'Ovozli dala kundaligi',
+        icon: Mic,
+        iconTile: 'bg-sky-100 text-[#135E7A]',
+        iconActiveTile: 'bg-[#135E7A] text-white',
+      },
       {
         id: 'assistant',
         title: 'Ovozli AI agronom',
@@ -1178,6 +1216,69 @@ export default function App() {
                   }));
                   notify('Tahlil yozuvi o‘chirildi.');
                 }}
+                onNotify={notify}
+              />
+            )}
+
+            {view === 'voiceDiary' && (
+              <VoiceDiaryView
+                selectedFarmId={activeFarmId}
+                farmFields={farmFields}
+                voiceDiaryLogs={data.voiceDiaryLogs}
+                onApplyEntries={({ sensors, waterLogs, pumpExpenses, agroTasks, observations, diaryEntry }) => {
+                  commitData((prev) => ({
+                    ...prev,
+                    sensors: [...prev.sensors, ...sensors],
+                    waterLogs: [...prev.waterLogs, ...waterLogs],
+                    pumpExpenses: [...prev.pumpExpenses, ...pumpExpenses],
+                    agroTasks: [...prev.agroTasks, ...agroTasks],
+                    observations: [...prev.observations, ...observations],
+                    voiceDiaryLogs: [diaryEntry, ...prev.voiceDiaryLogs].slice(0, 100),
+                  }));
+                }}
+                onDeleteDiaryLog={(id: string) => {
+                  commitData((prev) => ({
+                    ...prev,
+                    voiceDiaryLogs: prev.voiceDiaryLogs.filter((l: VoiceDiaryEntry) => l.id !== id),
+                  }));
+                }}
+                onNotify={notify}
+              />
+            )}
+
+            {view === 'simulator' && (
+              <SimulatorView
+                selectedFarmId={activeFarmId}
+                farmFields={farmFields}
+                salinityRecords={data.salinityRecords}
+              />
+            )}
+
+            {view === 'rotation' && (
+              <CropRotationView
+                selectedFarmId={activeFarmId}
+                farmFields={farmFields}
+                salinityRecords={data.salinityRecords}
+                rotationPlans={data.rotationPlans}
+                onSavePlan={(plan: CropRotationPlan) => {
+                  commitData((prev) => {
+                    const exists = prev.rotationPlans.some((p) => p.fieldId === plan.fieldId);
+                    return {
+                      ...prev,
+                      rotationPlans: exists
+                        ? prev.rotationPlans.map((p) => (p.fieldId === plan.fieldId ? plan : p))
+                        : [...prev.rotationPlans, plan],
+                    };
+                  });
+                }}
+                onNotify={notify}
+              />
+            )}
+
+            {view === 'exchange' && (
+              <WaterExchangeView
+                currentFarm={currentFarm}
+                displayName={data.profile.name}
                 onNotify={notify}
               />
             )}
