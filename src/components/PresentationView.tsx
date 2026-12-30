@@ -3,7 +3,9 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowLeftRight,
+  Award,
   BadgePercent,
+  Bell,
   Bot,
   Calculator,
   CheckCircle2,
@@ -11,28 +13,34 @@ import {
   ChevronRight,
   Clock,
   CloudSun,
+  Cpu,
   Download,
   Droplets,
   ExternalLink,
   FileSpreadsheet,
   FlaskConical,
+  Globe,
   HelpCircle,
   Map as MapIcon,
   Maximize2,
   MessageSquareText,
   Mic,
   Minimize2,
+  Moon,
   Phone,
   Printer,
   QrCode,
   RefreshCw,
   ScanSearch,
+  Search,
   Send,
   ShieldCheck,
   SlidersHorizontal,
   Smartphone,
   Sparkles,
   Sprout,
+  Trophy,
+  Type,
   Users,
   X,
 } from 'lucide-react';
@@ -140,11 +148,31 @@ const SLIDES: SlideMeta[] = [
     demoLabel: 'Suv pasportini ko‘rish',
   },
   {
+    id: 'iot_ndvi',
+    label: 'IoT va Reyting',
+    duration: '30 soniya',
+    speaker: 'Jahongir + Shukur',
+    note: 'TOMCHIAQL qurilmasiz ham to‘liq ishlaydi, lekin xohlovchilar $5 lik arzon ESP32 va tuproq namlik datchigini ulab, ma’lumotni jonli qabul qilishi mumkin. «Suv samaradorligi» bo‘limida esa tuman suv tejash reytingi va «Oltin tomchi» kabi raqamli yutuq nishonlari fermerlarni tejamkorlikka undaydi.',
+    stageTip: '«Jonli demo» tugmasini bosib «Sinov signali yuborish» orqali real API paketini hakamlarga ko‘rsating!',
+    demoView: 'sensors',
+    demoLabel: 'ESP32 IoT ko‘prigini ochish',
+  },
+  {
+    id: 'ux_upgrade',
+    label: 'Qulaylik va 3 til',
+    duration: '25 soniya',
+    speaker: 'Jahongir',
+    note: 'Platformani hamma uchun qulay qildik: oddiy fermerlar uchun 8 tugmali «Fermer rejimi», mutaxassislar uchun 26 bo‘limli «To‘liq rejim». 3 ta til (O‘zbek lotin, Ўзбек кирилл, Русский), Tungi rejim, katta shrift, Ctrl+K tezkor qidiruv, bildirishnomalar qo‘ng‘irog‘i, mobil pastki menyu va 2 daqiqalik «Hakamlar turi» ham tayyor.',
+    stageTip: 'Hakamlar o‘z telefonida ham qulay ochib ko‘rishi uchun pastki mobil menyu va O‘z/Ўз/Ру tugmalarini tilga oling.',
+    demoView: 'dashboard',
+    demoLabel: 'Boshqaruv panelini ochish',
+  },
+  {
     id: 'tech',
     label: 'Texnologiyalar',
     duration: '20 soniya',
     speaker: 'Shukur (ixtiyoriy)',
-    note: 'Loyiha zamonaviy va kengaytiriladigan texnologiyalarda yozilgan: React va TypeScript interfeys, Google Maps Platform, real ob-havo uchun Open-Meteo ET₀, ma’lumotlar buluti uchun Supabase, sun’iy intellekt uchun Gemini API hamda Node.js backend va PWA oflayn kesh.',
+    note: 'Loyiha zamonaviy va kengaytiriladigan texnologiyalarda yozilgan: React va TypeScript interfeys (3G internet uchun bo‘limlarni kerak paytda yuklash bilan), Google Maps Platform + NDVI qatlami, real ob-havo uchun Open-Meteo ET₀, ESP32/IoT HTTP API ko‘prigi, Supabase bulut bazasi, Gemini AI hamda PWA oflayn kesh.',
     stageTip: 'Bu slaydda qisqa va texnik jihatdan aniq javob bering — chuqur texnik savol bo‘lsa Shukur javob bersin.',
   },
   {
@@ -160,7 +188,7 @@ const SLIDES: SlideMeta[] = [
     label: 'Yakun',
     duration: '15 soniya',
     speaker: 'Barcha jamoa',
-    note: 'E’tiboringiz uchun katta rahmat! TOMCHIAQL — har bir tomchi suv, kelajak hosili! Savollaringizga javob berishga va jonli namoyish ko‘rsatishga tayyormiz.',
+    note: 'E’tiboringiz uchun katta rahmat! TOMCHIAQL — har bir tomchi suv, kelajak hosili! Savollaringizga javob berishga va «Hakamlar turi (2 daq)» orqali jonli namoyish ko‘rsatishga tayyormiz.',
     stageTip: 'Oxirgi slaydda to‘xtang va «Savollaringiz bo‘lsa, bajonidil javob beramiz» deb ayting.',
     demoView: 'dashboard',
     demoLabel: 'Jonli demo boshlash',
@@ -170,19 +198,27 @@ const SLIDES: SlideMeta[] = [
 const QA_ITEMS = [
   {
     q: 'Boshqa agronomik ilovalardan asosiy farqingiz nima?',
-    a: '1) Qimmat IoT datchik shart emas — telefonning o‘zida ishlaydi. 2) To‘liq o‘zbek tilida va oflayn PWA rejimida. 3) Bir joyda 4 ta noyob modul jamlangan: ovozli dala kundaligi, «Nima bo‘ladi?» simulyatori, 3 yillik sevooborot va mahalliy suv birjasi.',
+    a: '1) Qimmat IoT datchik shart emas — telefonning o‘zida ishlaydi (xohlovchilar esa $5 lik ESP32 ulay oladi). 2) O‘zbek lotin, Ўзбек кирилл va Русский tillari, Tungi rejim hamda oflayn PWA. 3) NDVI salomatlik xaritasi, ovozli dala kundaligi, «Nima bo‘ladi?» simulyatori, 3 yillik sevooborot, suv birjasi va tuman suv tejash reytingi bitta tizimda.',
+  },
+  {
+    q: 'Arzon datchik yoki Arduino/ESP32 bilan ulash mumkinmi?',
+    a: 'Ha! «Dala kuzatuvlari» bo‘limida tayyor ESP32 / IoT ulanish ko‘prigi va 3 simli ulanish sxemasi bor. Real POST endpoint orqali namlik, harorat, EC va pH ma’lumotlari jonli qabul qilinib, dalaga 1 bosishda saqlanadi.',
   },
   {
     q: 'Dalada internet bo‘lmaydi-ku, qanday ishlaydi?',
-    a: 'Ilova PWA sifatida telefonga o‘rnatiladi. Asosiy sahifalar va kiritilgan dalalar qurilmada oflayn saqlanadi. Internet ulangan paytda barcha o‘zgarishlar bulutga avtomatik sinxronlanadi.',
+    a: 'Ilova PWA sifatida telefonga o‘rnatiladi va bo‘limlar sekin 3G internetda ham tez yuklanadi. Asosiy sahifalar va kiritilgan dalalar qurilmada oflayn saqlanadi, internet tiklangach bulutga avtomatik sinxronlanadi.',
   },
   {
     q: 'AI noto‘g‘ri maslahat berib qo‘ysa nima bo‘ladi?',
     a: 'Asosiy suv, sho‘r yuvish va NPK hisob-kitoblari AI’ga emas, aniq agronomik formulalarga (ET₀ × Kc, EC normasi) tayanadi. Ovozli kundalikda ham AI ajratgan raqamlarni fermer avval ekranda tekshirib, keyin «Saqlash» tugmasini bosadi.',
   },
   {
-    q: 'Qishloq fermerlari texnologiyani tushunmasachi?',
-    a: 'Shu sababli «Ovozli dala kundaligi» va «Yordam» bo‘limini yaratdik: yozib o‘tirmasdan oddiy tilda gapiradi, savol bo‘lsa har bir bo‘lim ichida sodda o‘zbekcha yo‘riqnoma bor.',
+    q: 'Qishloq fermerlari yoki yoshi katta dehqonlar tushunmasachi?',
+    a: 'Aynan ular uchun 8 tugmali soddalashtirilgan «Fermer rejimi», «Katta shrift», O‘zbek kirill / Rus tillari, «Ovozli dala kundaligi», mobil pastki menyu va har bir bo‘lim ichidagi «Yordam» qo‘llanmasini qo‘shdik.',
+  },
+  {
+    q: 'Hakamlar ilovani qisqa vaqtda qanday sinab ko‘rishi mumkin?',
+    a: 'Sayt ichida maxsus «Hakamlar turi (2 daq)» tugmasi bor — u 5 qadamda NDVI xarita, suv hisoblagich, barg tahlili, mavsum simulyatori va QR suv pasportini bosqichma-bosqich ochib ko‘rsatadi.',
   },
   {
     q: 'Keyingi rivojlanish va daromad (monetizatsiya) rejangiz qanday?',
@@ -457,21 +493,21 @@ export const PresentationView: React.FC<PresentationViewProps> = ({ onNavigate, 
               <div className="grid grid-cols-3 gap-4 pt-2 border-t border-[#E2EAE5]">
                 <div>
                   <div className="text-2xl sm:text-3xl font-extrabold text-[#136F4E] font-mono-num">
-                    25+
+                    26+
                   </div>
                   <div className="text-xs text-[#5E7268]">Tayyor modul</div>
+                </div>
+                <div>
+                  <div className="text-2xl sm:text-3xl font-extrabold text-[#136F4E] font-mono-num">
+                    3 til
+                  </div>
+                  <div className="text-xs text-[#5E7268]">O‘z / Ўз / Ру</div>
                 </div>
                 <div>
                   <div className="text-2xl sm:text-3xl font-extrabold text-[#136F4E] font-mono-num">
                     0 so‘m
                   </div>
                   <div className="text-xs text-[#5E7268]">Datchik xarajati</div>
-                </div>
-                <div>
-                  <div className="text-2xl sm:text-3xl font-extrabold text-[#136F4E] font-mono-num">
-                    4 fasl
-                  </div>
-                  <div className="text-xs text-[#5E7268]">Moslashuvchan dizayn</div>
                 </div>
               </div>
             </div>
@@ -494,8 +530,8 @@ export const PresentationView: React.FC<PresentationViewProps> = ({ onNavigate, 
                 {[
                   'Gibrid, sof sun’iy yo‘ldosh, oddiy Google Maps va relyef qatlamlari',
                   'Poligon yoki to‘rtburchak chizib gektar, sotix va perimetrni avtomatik o‘lchash',
-                  'Chizilgandan keyin burchaklarni sudrab tuzatish va masofa o‘lchash',
-                  'Saqlangan dalalarni tuproq namligi bo‘yicha rangli ko‘rsatish (qizil / yashil / sariq)',
+                  'Yangi NDVI (Salomatlik) qatlami — yashil (sog‘lom), sariq (suv kerak), qizil (stress)',
+                  'Har bir dala ustiga bosib aniq namlik va NDVI bahosini (0.18–0.88) ko‘rish',
                 ].map((t) => (
                   <li key={t} className="flex items-start gap-2.5">
                     <CheckCircle2 className="w-5 h-5 text-[#136F4E] shrink-0 mt-0.5" />
@@ -537,7 +573,7 @@ export const PresentationView: React.FC<PresentationViewProps> = ({ onNavigate, 
               <div className="absolute bottom-4 left-4 right-4 bg-white/95 backdrop-blur-xs rounded-xl p-3.5 border border-[#DCE5DF] flex items-center justify-between gap-3 text-xs">
                 <div className="flex items-center gap-2 font-bold text-[#11261E]">
                   <MapIcon className="w-4 h-4 text-[#136F4E]" />
-                  Google Maps kontur · Paxta
+                  NDVI: 0.78 (Sog‘lom) · Paxta
                 </div>
                 <div className="font-mono-num font-bold text-[#136F4E]">
                   12.40 ga · 1 420 m
@@ -961,12 +997,180 @@ export const PresentationView: React.FC<PresentationViewProps> = ({ onNavigate, 
           </div>
         );
 
+      case 'iot_ndvi':
+        return (
+          <div className="w-full h-full flex flex-col justify-between p-6 sm:p-10 bg-white text-[#11261E]">
+            <div className="space-y-1">
+              <div className="text-xs font-bold uppercase tracking-[0.16em] text-[#136F4E]">
+                10 · Qurilma ko‘prigi va ijtimoiy motivatsiya
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                ESP32 / IoT datchik ulanishi va tuman suv reytingi
+              </h2>
+            </div>
+
+            <div className="grid md:grid-cols-2 gap-5 my-3 flex-1 min-h-0">
+              {/* IoT ESP32 Card */}
+              <div className="rounded-2xl bg-[#F4F8F5] border border-[#C8E3D4] p-5 flex flex-col justify-between gap-4">
+                <div className="space-y-2">
+                  <div className="flex items-center gap-3">
+                    <span className="w-10 h-10 rounded-xl bg-[#136F4E] text-white flex items-center justify-center shrink-0">
+                      <Cpu className="w-5 h-5" />
+                    </span>
+                    <div>
+                      <h3 className="text-base font-extrabold">ESP32 / IoT jonli ko‘prigi</h3>
+                      <div className="text-xs text-[#5E7268]">Ixtiyoriy $5 lik datchik uchun tayyor API</div>
+                    </div>
+                  </div>
+                  <p className="text-xs text-[#31483E] leading-relaxed">
+                    TOMCHIAQL qurilmasiz ham to‘liq ishlaydi, ammo ESP32 + tuproq namlik datchigi
+                    ulansa, namlik, harorat, EC va pH signallari real vaqtda keladi va 1 bosishda
+                    dala tarixiga saqlanadi.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 font-mono text-[11px]">
+                  <div className="p-2.5 rounded-xl bg-white border border-[#DCE5DF] text-center">
+                    <div className="text-[#6B8075]">VCC</div>
+                    <strong>3.3V</strong>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white border border-[#DCE5DF] text-center">
+                    <div className="text-[#6B8075]">GND</div>
+                    <strong>GND</strong>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white border border-[#DCE5DF] text-center">
+                    <div className="text-[#6B8075]">Signal</div>
+                    <strong>GPIO 34</strong>
+                  </div>
+                </div>
+
+                <div className="text-[11px] font-mono text-[#136F4E] bg-white border border-[#DCE5DF] rounded-xl px-3 py-2">
+                  POST /api/iot/ingest → Jonli sinov tugmasi tayyor
+                </div>
+              </div>
+
+              {/* Leaderboard & Badges Card */}
+              <div className="rounded-2xl bg-[#FAFBF9] border border-[#DCE5DF] p-5 flex flex-col justify-between gap-4">
+                <div className="space-y-2">
+                  <div className="flex items-center gap-3">
+                    <span className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+                      <Trophy className="w-5 h-5" />
+                    </span>
+                    <div>
+                      <h3 className="text-base font-extrabold">Suv tejash reytingi va nishonlar</h3>
+                      <div className="text-xs text-[#5E7268]">Fermerlarni tejamkorlikka undash</div>
+                    </div>
+                  </div>
+                  <p className="text-xs text-[#31483E] leading-relaxed">
+                    «Suv samaradorligi» bo‘limida hududiy solishtirma reyting va foydalanuvchi
+                    faolligi asosida avtomatik ochiladigan raqamli nishonlar mavjud.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 text-xs">
+                  {[
+                    { title: 'Oltin tomchi', desc: 'Suv hisobi saqlangan' },
+                    { title: 'Xaritachi', desc: 'Dala chizilgan' },
+                    { title: 'Sho‘r kurashchisi', desc: 'EC tahlili kiritilgan' },
+                    { title: 'Tejamkor xo‘jalik', desc: '≥10% suv tejami' },
+                  ].map((b) => (
+                    <div
+                      key={b.title}
+                      className="p-2.5 rounded-xl bg-white border border-[#DCE5DF] flex items-center gap-2"
+                    >
+                      <Award className="w-4 h-4 text-[#136F4E] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="font-bold text-[11px] truncate">{b.title}</div>
+                        <div className="text-[10px] text-[#5E7268] truncate">{b.desc}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="text-xs text-[#5E7268] border-t border-[#E2EAE5] pt-2.5">
+              «Jonli demo» tugmasi orqali ESP32 sinov signalini hozirning o‘zida yuborib ko‘rsatish mumkin.
+            </div>
+          </div>
+        );
+
+      case 'ux_upgrade':
+        return (
+          <div className="w-full h-full flex flex-col justify-between p-6 sm:p-10 bg-[#072B1F] text-white">
+            <div className="space-y-1">
+              <div className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-300">
+                11 · Yangi avlod interfeysi va qulaylik
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                Har bir fermer va hakam uchun sodda, tez va 3 tilda
+              </h2>
+            </div>
+
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5 my-3">
+              {[
+                {
+                  icon: Smartphone,
+                  title: 'Fermer (8) / To‘liq (26)',
+                  desc: 'Yangi fermerlar uchun 8 tugmali sodda menyu, agronomlar uchun barcha 26 ta bo‘lim.',
+                },
+                {
+                  icon: Globe,
+                  title: 'O‘z / Ўз / Ру — 3 til',
+                  desc: 'O‘zbek lotin, Ўзбек кирилл va Русский tillari o‘rtasida 1 bosishda almashish.',
+                },
+                {
+                  icon: Moon,
+                  title: 'Tungi rejim va katta shrift',
+                  desc: 'Tong va kechqurun ko‘zga qulay qorong‘i mavzu hamda katta harfli o‘qish rejimi.',
+                },
+                {
+                  icon: Search,
+                  title: 'Ctrl+K tezkor qidiruv',
+                  desc: 'Istalgan bo‘lim, dala, xo‘jalik yoki sozlamani bir soniyada topib ochish.',
+                },
+                {
+                  icon: Bell,
+                  title: 'Bildirishnomalar va «Bugun»',
+                  desc: 'Ob-havo xavfi, navbat kuni, past namlik va sho‘rlanish haqida markaziy ogohlantirish.',
+                },
+                {
+                  icon: Sparkles,
+                  title: 'Hakamlar turi (2 daq)',
+                  desc: '5 qadamda NDVI xarita, hisob, AI tashxis, simulyator va QR pasportni ko‘rsatish.',
+                },
+              ].map((card) => {
+                const Icon = card.icon;
+                return (
+                  <div
+                    key={card.title}
+                    className="p-4 rounded-2xl bg-white/[0.08] border border-white/15 space-y-2"
+                  >
+                    <span className="w-9 h-9 rounded-xl bg-emerald-500/25 border border-emerald-400/30 text-emerald-300 flex items-center justify-center">
+                      <Icon className="w-4 h-4" />
+                    </span>
+                    <h3 className="text-sm font-bold text-white">{card.title}</h3>
+                    <p className="text-xs text-emerald-100/80 leading-relaxed">{card.desc}</p>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-200/85 border-t border-white/10 pt-2.5">
+              <span className="inline-flex items-center gap-1.5">
+                <Type className="w-3.5 h-3.5" /> Mobil pastki menyu · 3G uchun tez yuklash
+              </span>
+              <span>Barcha yangiliklar «Yordam» qo‘llanmasiga kiritilgan</span>
+            </div>
+          </div>
+        );
+
       case 'tech':
         return (
           <div className="w-full h-full flex flex-col justify-between p-8 sm:p-12 bg-white text-[#11261E]">
             <div className="space-y-2">
               <div className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-700">
-                10 · Texnologik arxitektura
+                12 · Texnologik arxitektura
               </div>
               <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight">
                 Zamonaviy, ishonchli va tez kengayuvchi tizim
@@ -977,17 +1181,17 @@ export const PresentationView: React.FC<PresentationViewProps> = ({ onNavigate, 
               {[
                 {
                   layer: 'Interfeys (Frontend)',
-                  items: ['React + TypeScript', 'Tailwind CSS', 'PWA Service Worker (Oflayn)'],
+                  items: ['React + TypeScript + Tailwind', '3G uchun Lazy Code-Splitting', 'PWA Oflayn · Dark Mode · 3 til'],
                   accent: 'border-t-emerald-600',
                 },
                 {
                   layer: 'Xarita va ob-havo',
-                  items: ['Google Maps Platform', 'Advanced Markers', 'Open-Meteo (ET₀)'],
+                  items: ['Google Maps Platform', 'NDVI salomatlik qatlami', 'Open-Meteo (ET₀)'],
                   accent: 'border-t-sky-600',
                 },
                 {
-                  layer: 'Sun’iy intellekt',
-                  items: ['Gemini AI API', 'Ovozli tahlil va kundalik', 'Foto kasallik tashxisi'],
+                  layer: 'AI va IoT ko‘prik',
+                  items: ['Gemini AI API', 'Ovozli kundalik & foto tashxis', 'ESP32 HTTP API (/api/iot/ingest)'],
                   accent: 'border-t-indigo-600',
                 },
                 {
@@ -1036,7 +1240,7 @@ export const PresentationView: React.FC<PresentationViewProps> = ({ onNavigate, 
               <div className="absolute inset-0 bg-gradient-to-r from-[#0A3425]/90 via-[#0A3425]/65 to-[#0A3425]/40 flex items-center px-6 sm:px-10">
                 <div className="text-white">
                   <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-300">
-                    11 · Jamoa va kelajak reja
+                    13 · Jamoa va kelajak reja
                   </div>
                   <h2 className="text-xl sm:text-3xl font-extrabold tracking-tight">
                     Loyiha jamoasi va rivojlanish bosqichlari
@@ -1184,8 +1388,8 @@ export const PresentationView: React.FC<PresentationViewProps> = ({ onNavigate, 
             Taqdimot — «Ixtirochilikka qadam»
           </h1>
           <p className="text-sm text-[#5E7268]">
-            2027-yil 25–26-yanvar · Hududiy (viloyat) bosqich uchun 12 slaydli interaktiv taqdimot
-            va Jahongir uchun tayyor nutq matni
+            2027-yil 25–26-yanvar · Hududiy (viloyat) bosqich uchun {SLIDES.length} slaydli
+            interaktiv taqdimot va Jahongir uchun tayyor nutq matni
           </p>
         </div>
 

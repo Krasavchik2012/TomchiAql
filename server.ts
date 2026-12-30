@@ -2306,6 +2306,70 @@ async function startServer() {
     }
   });
 
+  // --- ESP32 / IoT live soil sensor bridge ---
+  interface IoTPacket {
+    id: string;
+    deviceId: string;
+    fieldName: string;
+    moisturePct: number;
+    tempC: number;
+    ecDsM: number | null;
+    ph: number | null;
+    batteryPct: number | null;
+    receivedAt: string;
+  }
+
+  const iotPackets: IoTPacket[] = [];
+
+  app.get("/api/iot/readings", (_req, res) => {
+    return res.json({
+      count: iotPackets.length,
+      readings: iotPackets.slice(0, 25),
+    });
+  });
+
+  app.post("/api/iot/ingest", (req, res) => {
+    const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
+    const deviceId = String(body.deviceId ?? "ESP32-DEMO-01").trim().slice(0, 40) || "ESP32-DEMO-01";
+    const fieldName = String(body.fieldName ?? "Dala 1").trim().slice(0, 60) || "Dala 1";
+
+    const moisturePct = Number(body.moisturePct);
+    const tempC = Number(body.tempC);
+    if (!Number.isFinite(moisturePct) || moisturePct < 0 || moisturePct > 100) {
+      return res.status(400).json({ error: "moisturePct 0–100 oralig‘ida bo‘lishi kerak." });
+    }
+    if (!Number.isFinite(tempC) || tempC < -30 || tempC > 75) {
+      return res.status(400).json({ error: "tempC -30 dan 75 °C gacha bo‘lishi kerak." });
+    }
+
+    const rawEc = body.ecDsM === undefined || body.ecDsM === null || body.ecDsM === "" ? null : Number(body.ecDsM);
+    const rawPh = body.ph === undefined || body.ph === null || body.ph === "" ? null : Number(body.ph);
+    const rawBatt = body.batteryPct === undefined || body.batteryPct === null || body.batteryPct === "" ? null : Number(body.batteryPct);
+
+    const ecDsM = rawEc !== null && Number.isFinite(rawEc) && rawEc >= 0 && rawEc <= 30 ? Number(rawEc.toFixed(2)) : null;
+    const ph = rawPh !== null && Number.isFinite(rawPh) && rawPh >= 0 && rawPh <= 14 ? Number(rawPh.toFixed(1)) : null;
+    const batteryPct = rawBatt !== null && Number.isFinite(rawBatt) && rawBatt >= 0 && rawBatt <= 100 ? Math.round(rawBatt) : null;
+
+    const packet: IoTPacket = {
+      id: `iot_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      deviceId,
+      fieldName,
+      moisturePct: Number(moisturePct.toFixed(1)),
+      tempC: Number(tempC.toFixed(1)),
+      ecDsM,
+      ph,
+      batteryPct,
+      receivedAt: new Date().toISOString(),
+    };
+
+    iotPackets.unshift(packet);
+    if (iotPackets.length > 50) {
+      iotPackets.length = 50;
+    }
+
+    return res.status(201).json({ ok: true, packet });
+  });
+
   // Vite dev middleware or production static serving
   if (process.env.NODE_ENV !== "production") {
     const { createServer: createViteServer } = await import("vite");

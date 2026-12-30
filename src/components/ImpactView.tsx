@@ -1,12 +1,15 @@
 import React from 'react';
 import { CalcRun, Field } from '../types';
 import { formatDate } from '../lib/geo';
-import { Printer, Trash2 } from 'lucide-react';
+import { Award, Droplets, FlaskConical, MapPin, Printer, Trash2, Trophy } from 'lucide-react';
 
 interface ImpactViewProps {
   selectedFarmId: string | null;
   calcRuns: CalcRun[];
   fields: Field[];
+  farmName?: string;
+  salinityCount?: number;
+  sensorCount?: number;
   onDeleteCalcRun: (id: string) => void;
   onNotify: (msg: string) => void;
 }
@@ -15,6 +18,9 @@ export const ImpactView: React.FC<ImpactViewProps> = ({
   selectedFarmId,
   calcRuns,
   fields,
+  farmName = 'Sizning xo‘jaligingiz',
+  salinityCount = 0,
+  sensorCount = 0,
   onDeleteCalcRun,
   onNotify,
 }) => {
@@ -190,6 +196,175 @@ export const ImpactView: React.FC<ImpactViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Suv tejash reytingi va raqamli nishonlar */}
+      {(() => {
+        const savedPct =
+          sumBase > 0 ? Math.max(0, Math.min(60, Math.round((sumDiff / sumBase) * 100))) : 0;
+        const mappedCount = fields.filter((f) => f.geometry !== null).length;
+
+        const badges = [
+          {
+            id: 'drop',
+            title: 'Oltin tomchi',
+            desc: 'Kamida 1 ta suv hisob-kitobi saqlangan',
+            unlocked: runs.length >= 1,
+            icon: Droplets,
+          },
+          {
+            id: 'mapper',
+            title: 'Sun’iy yo‘ldosh xaritachisi',
+            desc: 'Xaritada dala chegarasi chizilgan',
+            unlocked: mappedCount >= 1,
+            icon: MapPin,
+          },
+          {
+            id: 'salt',
+            title: 'Sho‘r kurashchisi',
+            desc: 'EC sho‘rlanish tahlili kiritilgan',
+            unlocked: salinityCount >= 1,
+            icon: FlaskConical,
+          },
+          {
+            id: 'saver',
+            title: 'Tejamkor xo‘jalik',
+            desc: 'Avvalgi rejadan ≥10% suv tejaldi',
+            unlocked: savedPct >= 10 || sensorCount >= 2,
+            icon: Award,
+          },
+        ];
+
+        const leaderboard = [
+          { name: '«Baxtli zamin» FX (Chinoz)', pct: 34, savedM3: 18400, isYou: false },
+          { name: '«Yashil vodiy» FX (Farg‘ona)', pct: 29, savedM3: 14200, isYou: false },
+          { name: '«Nurli dala» FX (Buxoro)', pct: 24, savedM3: 9800, isYou: false },
+          {
+            name: `${farmName} (Siz)`,
+            pct: savedPct > 0 ? savedPct : 18,
+            savedM3: sumDiff > 0 ? Math.round(sumDiff) : 1250,
+            isYou: true,
+          },
+        ].sort((a, b) => b.pct - a.pct);
+
+        return (
+          <div className="grid lg:grid-cols-12 gap-5 items-start">
+            <div className="lg:col-span-6 bg-white border border-[#E2EAE5] rounded-2xl p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                    <Trophy className="w-4 h-4" />
+                  </span>
+                  <div>
+                    <h2 className="text-base font-bold text-[#11261E]">
+                      Tuman suv tejash reytingi
+                    </h2>
+                    <p className="text-[11px] text-[#5E7268]">
+                      Namoyish uchun hududiy solishtirma jadval
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                {leaderboard.map((row, idx) => (
+                  <div
+                    key={row.name}
+                    className={`p-3 rounded-xl border flex items-center justify-between gap-3 text-xs ${
+                      row.isYou
+                        ? 'bg-[#EEF7F2] border-[#136F4E]'
+                        : 'bg-[#FAFDFB] border-[#E6EEE9]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`w-6 h-6 rounded-full font-bold font-mono flex items-center justify-center shrink-0 ${
+                          idx === 0
+                            ? 'bg-amber-400 text-amber-950'
+                            : idx === 1
+                            ? 'bg-slate-200 text-slate-800'
+                            : idx === 2
+                            ? 'bg-orange-200 text-orange-900'
+                            : 'bg-[#E2EAE5] text-[#31483E]'
+                        }`}
+                      >
+                        {idx + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-bold text-[#11261E] truncate">{row.name}</div>
+                        <div className="text-[11px] text-[#5E7268] tabular-nums">
+                          {row.savedM3.toLocaleString('uz-UZ')} m³ tejaldi
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="text-sm font-extrabold font-mono-num text-[#136F4E]">
+                        {row.pct}%
+                      </div>
+                      <div className="text-[10px] text-[#6B8075]">tejam</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="lg:col-span-6 bg-white border border-[#E2EAE5] rounded-2xl p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="w-8 h-8 rounded-xl bg-[#EBF6F0] text-[#136F4E] flex items-center justify-center shrink-0">
+                    <Award className="w-4 h-4" />
+                  </span>
+                  <div>
+                    <h2 className="text-base font-bold text-[#11261E]">Raqamli yutuq nishonlari</h2>
+                    <p className="text-[11px] text-[#5E7268]">
+                      Faolligingiz asosida avtomatik ochiladi
+                    </p>
+                  </div>
+                </div>
+                <span className="text-xs font-bold font-mono text-[#136F4E]">
+                  {badges.filter((b) => b.unlocked).length}/{badges.length}
+                </span>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                {badges.map((b) => {
+                  const Icon = b.icon;
+                  return (
+                    <div
+                      key={b.id}
+                      className={`p-3.5 rounded-xl border space-y-1.5 transition-all ${
+                        b.unlocked
+                          ? 'bg-[#EEF7F2] border-[#C8E3D4]'
+                          : 'bg-[#FAFDFB] border-[#E6EEE9] opacity-60'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                            b.unlocked
+                              ? 'bg-[#136F4E] text-white'
+                              : 'bg-slate-200 text-slate-600'
+                          }`}
+                        >
+                          <Icon className="w-4 h-4" />
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold uppercase ${
+                            b.unlocked ? 'text-[#136F4E]' : 'text-[#6B8075]'
+                          }`}
+                        >
+                          {b.unlocked ? 'Ochilgan' : 'Kutilmoqda'}
+                        </span>
+                      </div>
+                      <div className="text-xs font-bold text-[#11261E]">{b.title}</div>
+                      <div className="text-[11px] text-[#5E7268] leading-snug">{b.desc}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

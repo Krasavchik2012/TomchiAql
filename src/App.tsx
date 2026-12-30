@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { APIProvider } from '@vis.gl/react-google-maps';
 import { User } from '@supabase/supabase-js';
 import {
@@ -34,12 +34,11 @@ import {
   saveWorkspace,
 } from './lib/supabase';
 import { uid } from './lib/geo';
+import { PreferencesProvider, usePreferences } from './lib/preferences';
 import { AuthScreen } from './components/AuthScreen';
-import { AdminPanelView } from './components/AdminPanelView';
 import { DashboardView } from './components/DashboardView';
 import { FarmsView } from './components/FarmsView';
 import { FieldsView } from './components/FieldsView';
-import { MapView } from './components/MapView';
 import { SensorsView } from './components/SensorsView';
 import { IrrigationView } from './components/IrrigationView';
 import { PlannerView } from './components/PlannerView';
@@ -50,17 +49,7 @@ import { EconomicsView } from './components/EconomicsView';
 import { ImpactView } from './components/ImpactView';
 import { WeatherView } from './components/WeatherView';
 import { MonitorView } from './components/MonitorView';
-import { DiagnosisView } from './components/DiagnosisView';
-import { AssistantView } from './components/AssistantView';
-import { ChatView } from './components/ChatView';
-import { LibraryView } from './components/LibraryView';
-import { LearningView } from './components/LearningView';
 import { ReportsView, SettingsView } from './components/ReportsAndSettings';
-import { VoiceDiaryView } from './components/VoiceDiaryView';
-import { SimulatorView } from './components/SimulatorView';
-import { CropRotationView } from './components/CropRotationView';
-import { WaterExchangeView } from './components/WaterExchangeView';
-import { PresentationView } from './components/PresentationView';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
 import {
   NewYearGarland,
@@ -68,7 +57,11 @@ import {
   SeasonalSwitcherButton,
 } from './components/SeasonalEffects';
 import { useSeason } from './components/SeasonalProvider';
-import { HelpButton } from './components/HelpGuideModal';
+import { HelpButton, HelpGuideModal } from './components/HelpGuideModal';
+import { CommandPalette } from './components/CommandPalette';
+import { NotificationsCenter } from './components/NotificationsCenter';
+import { JudgeTourModal } from './components/JudgeTourModal';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import {
   LayoutGrid,
   Home,
@@ -100,7 +93,69 @@ import {
   RefreshCw,
   ArrowLeftRight,
   Presentation,
+  Search,
+  Moon,
+  Sun,
+  Sparkles,
+  Type,
+  Globe,
 } from 'lucide-react';
+
+// Code-split heavy secondary views for faster loading on slow rural 3G networks
+const AdminPanelView = lazy(() =>
+  import('./components/AdminPanelView').then((m) => ({ default: m.AdminPanelView }))
+);
+const MapView = lazy(() =>
+  import('./components/MapView').then((m) => ({ default: m.MapView }))
+);
+const DiagnosisView = lazy(() =>
+  import('./components/DiagnosisView').then((m) => ({ default: m.DiagnosisView }))
+);
+const AssistantView = lazy(() =>
+  import('./components/AssistantView').then((m) => ({ default: m.AssistantView }))
+);
+const ChatView = lazy(() =>
+  import('./components/ChatView').then((m) => ({ default: m.ChatView }))
+);
+const LibraryView = lazy(() =>
+  import('./components/LibraryView').then((m) => ({ default: m.LibraryView }))
+);
+const LearningView = lazy(() =>
+  import('./components/LearningView').then((m) => ({ default: m.LearningView }))
+);
+const VoiceDiaryView = lazy(() =>
+  import('./components/VoiceDiaryView').then((m) => ({ default: m.VoiceDiaryView }))
+);
+const SimulatorView = lazy(() =>
+  import('./components/SimulatorView').then((m) => ({ default: m.SimulatorView }))
+);
+const CropRotationView = lazy(() =>
+  import('./components/CropRotationView').then((m) => ({ default: m.CropRotationView }))
+);
+const WaterExchangeView = lazy(() =>
+  import('./components/WaterExchangeView').then((m) => ({ default: m.WaterExchangeView }))
+);
+const PresentationView = lazy(() =>
+  import('./components/PresentationView').then((m) => ({ default: m.PresentationView }))
+);
+
+const SIMPLE_MODE_VIEW_IDS: ReadonlySet<ViewId> = new Set<ViewId>([
+  'dashboard',
+  'map',
+  'planner',
+  'sensors',
+  'voiceDiary',
+  'diagnosis',
+  'simulator',
+  'presentation',
+]);
+
+const ViewLoader: React.FC = () => (
+  <div className="bg-white border border-[var(--season-border)] rounded-2xl p-8 flex flex-col items-center justify-center gap-3 min-h-[260px]">
+    <div className="w-8 h-8 rounded-full border-2 border-[var(--season-border)] border-t-[var(--season-accent)] animate-spin" />
+    <span className="text-xs font-medium text-[#5E7268]">Bo‘lim yuklanmoqda…</span>
+  </div>
+);
 
 type AuthMode = 'signed_out' | 'demo' | 'local' | 'supabase';
 
@@ -322,8 +377,22 @@ const NAV_GROUPS: {
   },
 ];
 
-export default function App() {
+function AppShell() {
   const { meta } = useSeason();
+  const {
+    theme,
+    fontScale,
+    navMode,
+    lang,
+    toggleTheme,
+    toggleFontScale,
+    toggleNavMode,
+    cycleLang,
+    translateText,
+    translateViewTitle,
+    translateGroupLabel,
+  } = usePreferences();
+
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
 
   useEffect(() => {
@@ -341,10 +410,27 @@ export default function App() {
   const [pendingAreaHa, setPendingAreaHa] = useState(0);
   const [pendingGeometry, setPendingGeometry] = useState<GeoPolygon | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [tourActive, setTourActive] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [adminSession, setAdminSession] = useState<AdminSession | null>(null);
   const [isBlocked, setIsBlocked] = useState(false);
   const [blockedNote, setBlockedNote] = useState('');
+
+  // Global Ctrl+K / Cmd+K shortcut for Command Palette
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (authMode !== 'signed_out') {
+          setPaletteOpen((v) => !v);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [authMode]);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -570,12 +656,14 @@ export default function App() {
     return (
       <>
         <SeasonalParticles />
-        <AdminPanelView
-          session={adminSession}
-          onSessionUpdated={setAdminSession}
-          onLogout={handleAdminLogout}
-          onNotify={notify}
-        />
+        <Suspense fallback={<ViewLoader />}>
+          <AdminPanelView
+            session={adminSession}
+            onSessionUpdated={setAdminSession}
+            onLogout={handleAdminLogout}
+            onNotify={notify}
+          />
+        </Suspense>
         {toast && (
           <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-[#11261E] text-white text-sm shadow-lg max-w-[90vw] text-center">
             {toast}
@@ -702,7 +790,21 @@ export default function App() {
           </button>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            className="hidden md:flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-[var(--season-border)] bg-[var(--season-surface-soft)] hover:brightness-97 text-xs text-[#5E7268] transition-all whitespace-nowrap shrink-0"
+            aria-label="Tezkor qidiruv"
+            title="Tezkor qidiruv (Ctrl+K)"
+          >
+            <Search className="w-3.5 h-3.5" />
+            <span>{translateText('Qidirish…', 'Поиск…')}</span>
+            <kbd className="font-mono text-[10px] px-1 rounded border border-[var(--season-border)] bg-white">
+              Ctrl+K
+            </kbd>
+          </button>
+
           <select
             aria-label="Faol xo‘jalikni tanlash"
             value={activeFarmId || ''}
@@ -711,7 +813,7 @@ export default function App() {
               setWeather(null);
               commitData((prev) => ({ ...prev, selectedFarmId: nextId }));
             }}
-            className="max-w-[125px] sm:max-w-[240px] px-2.5 sm:px-3 py-1.5 rounded-xl border border-[#DCE5DF] bg-[#FAFDFB] text-xs sm:text-sm font-medium truncate focus:outline-none focus:border-[#136F4E]"
+            className="max-w-[115px] sm:max-w-[190px] px-2 sm:px-2.5 py-1.5 rounded-xl border border-[#DCE5DF] bg-[#FAFDFB] text-xs sm:text-sm font-medium truncate focus:outline-none focus:border-[#136F4E]"
           >
             {data.farms.length === 0 ? (
               <option value="">Xo‘jalik yo‘q</option>
@@ -724,15 +826,74 @@ export default function App() {
             )}
           </select>
 
-          <HelpButton variant="header" currentView={view} onNavigate={navigate} />
+          <button
+            type="button"
+            onClick={() => setTourActive((v) => !v)}
+            className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
+              tourActive
+                ? 'bg-amber-500 text-white border-amber-500'
+                : 'bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100'
+            }`}
+            title="Hakamlar uchun 2 daqiqalik jonli tur"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>{translateText('Hakamlar turi', 'Тур жюри')}</span>
+          </button>
+
+          <NotificationsCenter
+            data={data}
+            farmFields={farmFields}
+            weather={weather}
+            onNavigate={navigate}
+          />
+
+          <button
+            type="button"
+            onClick={cycleLang}
+            className="hidden sm:inline-flex items-center gap-1 px-2 py-1.5 rounded-xl border border-[var(--season-border)] bg-[var(--season-surface-soft)] hover:brightness-97 text-xs font-bold text-[var(--season-ink)] whitespace-nowrap shrink-0 transition-all"
+            title="Til: O‘zbek (lotin) / Ўзбек (кирилл) / Русский"
+            aria-label="Tilni almashtirish"
+          >
+            <Globe className="w-3.5 h-3.5 text-[var(--season-accent)]" />
+            <span>{lang === 'uz-latn' ? 'O‘z' : lang === 'uz-cyrl' ? 'Ўз' : 'Ру'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleFontScale}
+            className={`hidden sm:inline-flex p-2 rounded-xl border transition-all ${
+              fontScale === 'large'
+                ? 'bg-[var(--season-accent-soft)] border-[var(--season-border-strong)] text-[var(--season-accent)]'
+                : 'border-[var(--season-border)] bg-[var(--season-surface-soft)] text-[var(--season-ink)] hover:brightness-97'
+            }`}
+            title={fontScale === 'large' ? 'Oddiy shrift' : 'Katta shrift'}
+            aria-label="Shrift o‘lchamini almashtirish"
+          >
+            <Type className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="p-2 rounded-xl border border-[var(--season-border)] bg-[var(--season-surface-soft)] hover:brightness-97 text-[var(--season-ink)] transition-all"
+            title={theme === 'dark' ? 'Yorug‘ rejim' : 'Tungi rejim'}
+            aria-label="Tungi yoki yorug‘ rejim"
+          >
+            {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
+          </button>
+
+          <div className="hidden sm:block">
+            <HelpButton variant="header" currentView={view} onNavigate={navigate} />
+          </div>
 
           <button
             type="button"
             onClick={handleLogout}
             className="px-2.5 sm:px-3 py-1.5 rounded-xl border border-[#DCE5DF] hover:bg-[#F4F8F5] text-xs font-semibold text-[#3C5349] flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            title="Chiqish"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Chiqish</span>
+            <span className="hidden md:inline">{translateText('Chiqish', 'Выход')}</span>
           </button>
         </div>
       </header>
@@ -742,41 +903,78 @@ export default function App() {
       <div className="flex-1 flex relative">
         {/* Desktop Sidebar */}
         <aside className="no-print hidden lg:flex w-[268px] shrink-0 bg-white season-sidebar border-r flex-col justify-between p-4">
-          <nav className="space-y-5">
-            {NAV_GROUPS.map((group) => (
-              <div key={group.label}>
-                <div className="px-2.5 mb-2 text-[11px] font-bold tracking-wide text-[#70857A]">
-                  {group.label}
-                </div>
-                <div className="space-y-1">
-                  {group.items.map((item) => {
-                    const Icon = item.icon;
-                    const active = view === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => navigate(item.id)}
-                        className={`group w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13.5px] transition-all duration-150 whitespace-nowrap ${
-                          active
-                            ? 'bg-[var(--season-accent-soft)] text-[var(--season-accent)] font-semibold border border-[var(--season-border-strong)]'
-                            : 'text-[#31483E] font-medium border border-transparent hover:bg-[var(--season-surface-soft)] hover:text-[var(--season-ink)]'
-                        }`}
-                      >
-                        <span
-                          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${
-                            active ? item.iconActiveTile : item.iconTile
+          <nav className="space-y-4">
+            {/* Simple (Fermer) vs Full (Agronom) mode switch */}
+            <div className="p-1 rounded-xl bg-[var(--season-surface-soft)] border border-[var(--season-border)] grid grid-cols-2 gap-1 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => {
+                  if (navMode !== 'simple') toggleNavMode();
+                }}
+                className={`py-1.5 rounded-lg transition-all ${
+                  navMode === 'simple'
+                    ? 'bg-white text-[var(--season-accent)] shadow-xs border border-[var(--season-border)]'
+                    : 'text-[#5E7268] hover:text-[var(--season-ink)]'
+                }`}
+              >
+                {translateText('Fermer (8)', 'Фермер (8)')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (navMode !== 'full') toggleNavMode();
+                }}
+                className={`py-1.5 rounded-lg transition-all ${
+                  navMode === 'full'
+                    ? 'bg-white text-[var(--season-accent)] shadow-xs border border-[var(--season-border)]'
+                    : 'text-[#5E7268] hover:text-[var(--season-ink)]'
+                }`}
+              >
+                {translateText('To‘liq (26)', 'Полный (26)')}
+              </button>
+            </div>
+
+            {NAV_GROUPS.map((group) => {
+              const items =
+                navMode === 'simple'
+                  ? group.items.filter((i) => SIMPLE_MODE_VIEW_IDS.has(i.id))
+                  : group.items;
+              if (items.length === 0) return null;
+              return (
+                <div key={group.label}>
+                  <div className="px-2.5 mb-2 text-[11px] font-bold tracking-wide text-[#70857A]">
+                    {translateGroupLabel(group.label)}
+                  </div>
+                  <div className="space-y-1">
+                    {items.map((item) => {
+                      const Icon = item.icon;
+                      const active = view === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => navigate(item.id)}
+                          className={`group w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13.5px] transition-all duration-150 whitespace-nowrap ${
+                            active
+                              ? 'bg-[var(--season-accent-soft)] text-[var(--season-accent)] font-semibold border border-[var(--season-border-strong)]'
+                              : 'text-[#31483E] font-medium border border-transparent hover:bg-[var(--season-surface-soft)] hover:text-[var(--season-ink)]'
                           }`}
                         >
-                          <Icon className="w-3.5 h-3.5" />
-                        </span>
-                        <span className="truncate">{item.title}</span>
-                      </button>
-                    );
-                  })}
+                          <span
+                            className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${
+                              active ? item.iconActiveTile : item.iconTile
+                            }`}
+                          >
+                            <Icon className="w-3.5 h-3.5" />
+                          </span>
+                          <span className="truncate">{translateViewTitle(item.id, item.title)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </nav>
 
           <div className="mt-6 space-y-2.5">
@@ -816,44 +1014,106 @@ export default function App() {
               className="w-72 max-w-[85vw] h-full bg-white border-r border-[#E2EAE5] p-4 overflow-y-auto flex flex-col justify-between gap-4"
               onClick={(e) => e.stopPropagation()}
             >
-              <nav className="space-y-5">
-                {NAV_GROUPS.map((group) => (
-                  <div key={group.label}>
-                    <div className="px-2.5 mb-2 text-[11px] font-bold tracking-wide text-[#70857A]">
-                      {group.label}
-                    </div>
-                    <div className="space-y-1">
-                      {group.items.map((item) => {
-                        const Icon = item.icon;
-                        const active = view === item.id;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() => navigate(item.id)}
-                            className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-sm ${
-                              active
-                                ? 'bg-[var(--season-accent-soft)] text-[var(--season-accent)] font-semibold border border-[var(--season-border-strong)]'
-                                : 'text-[#31483E] font-medium hover:bg-[var(--season-surface-soft)]'
-                            }`}
-                          >
-                            <span
-                              className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                                active ? item.iconActiveTile : item.iconTile
+              <nav className="space-y-4">
+                <div className="p-1 rounded-xl bg-[var(--season-surface-soft)] border border-[var(--season-border)] grid grid-cols-2 gap-1 text-[11px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (navMode !== 'simple') toggleNavMode();
+                    }}
+                    className={`py-1.5 rounded-lg ${
+                      navMode === 'simple'
+                        ? 'bg-white text-[var(--season-accent)] shadow-xs border border-[var(--season-border)]'
+                        : 'text-[#5E7268]'
+                    }`}
+                  >
+                    {translateText('Fermer (8)', 'Фермер (8)')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (navMode !== 'full') toggleNavMode();
+                    }}
+                    className={`py-1.5 rounded-lg ${
+                      navMode === 'full'
+                        ? 'bg-white text-[var(--season-accent)] shadow-xs border border-[var(--season-border)]'
+                        : 'text-[#5E7268]'
+                    }`}
+                  >
+                    {translateText('To‘liq (26)', 'Полный (26)')}
+                  </button>
+                </div>
+
+                {NAV_GROUPS.map((group) => {
+                  const items =
+                    navMode === 'simple'
+                      ? group.items.filter((i) => SIMPLE_MODE_VIEW_IDS.has(i.id))
+                      : group.items;
+                  if (items.length === 0) return null;
+                  return (
+                    <div key={group.label}>
+                      <div className="px-2.5 mb-2 text-[11px] font-bold tracking-wide text-[#70857A]">
+                        {translateGroupLabel(group.label)}
+                      </div>
+                      <div className="space-y-1">
+                        {items.map((item) => {
+                          const Icon = item.icon;
+                          const active = view === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => navigate(item.id)}
+                              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-sm ${
+                                active
+                                  ? 'bg-[var(--season-accent-soft)] text-[var(--season-accent)] font-semibold border border-[var(--season-border-strong)]'
+                                  : 'text-[#31483E] font-medium hover:bg-[var(--season-surface-soft)]'
                               }`}
                             >
-                              <Icon className="w-3.5 h-3.5" />
-                            </span>
-                            <span>{item.title}</span>
-                          </button>
-                        );
-                      })}
+                              <span
+                                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                                  active ? item.iconActiveTile : item.iconTile
+                                }`}
+                              >
+                                <Icon className="w-3.5 h-3.5" />
+                              </span>
+                              <span>{translateViewTitle(item.id, item.title)}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </nav>
 
-              <div className="pt-3 border-t border-[var(--season-border)] space-y-2.5">
+              <div className="pt-3 border-t border-[var(--season-border)] space-y-2.5 pb-16">
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={cycleLang}
+                    className="py-2 rounded-xl border border-[var(--season-border)] bg-[var(--season-surface-soft)] text-xs font-bold text-[var(--season-ink)]"
+                  >
+                    {lang === 'uz-latn' ? 'O‘z' : lang === 'uz-cyrl' ? 'Ўз' : 'Ру'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleFontScale}
+                    className="py-2 rounded-xl border border-[var(--season-border)] bg-[var(--season-surface-soft)] text-xs font-bold text-[var(--season-ink)]"
+                  >
+                    {fontScale === 'large' ? 'A-' : 'A+'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setTourActive(true);
+                    }}
+                    className="py-2 rounded-xl border border-amber-200 bg-amber-50 text-xs font-bold text-amber-900"
+                  >
+                    Tur
+                  </button>
+                </div>
                 <HelpButton variant="sidebar" currentView={view} onNavigate={navigate} />
                 <SeasonalSwitcherButton variant="sidebar" onNotify={notify} />
                 <PWAInstallButton variant="sidebar" onNotify={notify} />
@@ -866,8 +1126,9 @@ export default function App() {
         )}
 
         {/* Main Workspace Content */}
-        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 pt-6 sm:pt-7">
+        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 pt-6 sm:pt-7 pb-mobile-nav">
           <div className="max-w-6xl mx-auto space-y-5">
+            <Suspense fallback={<ViewLoader />}>
             {authMode === 'demo' && (
               <div className="no-print p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
                 <strong>Namoyish rejimi:</strong> Bu yerdagi boshlang‘ich xo‘jalik va dalalar
@@ -884,6 +1145,8 @@ export default function App() {
                 weather={weather}
                 onWeatherLoaded={setWeather}
                 onNavigate={navigate}
+                onStartTour={() => setTourActive(true)}
+                onOpenPalette={() => setPaletteOpen(true)}
               />
             )}
 
@@ -944,6 +1207,7 @@ export default function App() {
                 currentFarm={currentFarm}
                 farmFields={farmFields}
                 sensors={data.sensors}
+                salinityRecords={data.salinityRecords}
                 onUseDrawnArea={(areaHa, geometry) => {
                   setPendingAreaHa(areaHa);
                   setPendingGeometry(geometry);
@@ -1202,6 +1466,9 @@ export default function App() {
                 selectedFarmId={activeFarmId}
                 calcRuns={data.calcRuns}
                 fields={data.fields}
+                farmName={currentFarm?.name}
+                salinityCount={data.salinityRecords.filter((s) => s.farmId === activeFarmId).length}
+                sensorCount={data.sensors.filter((s) => s.farmId === activeFarmId).length}
                 onDeleteCalcRun={(id: string) => {
                   commitData((prev) => ({
                     ...prev,
@@ -1383,18 +1650,69 @@ export default function App() {
                 onNotify={notify}
               />
             )}
+            </Suspense>
           </div>
         </main>
       </div>
 
+      <MobileBottomNav
+        currentView={view}
+        onNavigate={navigate}
+        onOpenMore={() => setMobileMenuOpen(true)}
+      />
+
+      <JudgeTourModal
+        active={tourActive}
+        onClose={() => setTourActive(false)}
+        onNavigate={navigate}
+      />
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        navItems={NAV_GROUPS.flatMap((g) =>
+          g.items.map((item) => ({
+            id: item.id,
+            title: item.title,
+            groupLabel: g.label,
+            icon: item.icon,
+            iconTile: item.iconTile,
+          }))
+        )}
+        farms={data.farms}
+        fields={data.fields}
+        onNavigate={navigate}
+        onSelectFarm={(id) => {
+          setWeather(null);
+          commitData((prev) => ({ ...prev, selectedFarmId: id }));
+        }}
+        onStartTour={() => setTourActive(true)}
+        onOpenHelp={() => setHelpOpen(true)}
+      />
+
+      <HelpGuideModal
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        currentView={view}
+        onNavigate={navigate}
+      />
+
       <OfflineIndicator />
 
       {toast && (
-        <div className="no-print fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-[#11261E] text-white text-sm shadow-lg max-w-[90vw] text-center">
+        <div className="no-print fixed bottom-20 lg:bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-[#11261E] text-white text-sm shadow-lg max-w-[90vw] text-center">
           {toast}
         </div>
       )}
     </div>
     </APIProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <PreferencesProvider>
+      <AppShell />
+    </PreferencesProvider>
   );
 }

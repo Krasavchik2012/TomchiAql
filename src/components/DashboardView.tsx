@@ -21,7 +21,9 @@ import {
   MapPin,
   Mic,
   RefreshCw,
+  Search,
   SlidersHorizontal,
+  Sparkles,
   Sprout,
 } from 'lucide-react';
 import { useSeason } from './SeasonalProvider';
@@ -34,6 +36,8 @@ interface DashboardViewProps {
   weather: WeatherResponse | null;
   onWeatherLoaded?: (w: WeatherResponse) => void;
   onNavigate: (view: ViewId) => void;
+  onStartTour?: () => void;
+  onOpenPalette?: () => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -43,6 +47,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   weather,
   onWeatherLoaded,
   onNavigate,
+  onStartTour,
+  onOpenPalette,
 }) => {
   const { activeSeason, meta } = useSeason();
   const [bannerOk, setBannerOk] = useState(true);
@@ -194,7 +200,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             )}
           </div>
 
-          <div className="flex flex-wrap gap-2.5">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => onNavigate('planner')}
@@ -210,6 +216,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             >
               Ovozli AI agronom
             </button>
+            {onStartTour && (
+              <button
+                type="button"
+                onClick={onStartTour}
+                className="px-3.5 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-sm font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-all"
+              >
+                <Sparkles className="w-4 h-4 text-amber-600" />
+                Hakamlar turi (2 daq)
+              </button>
+            )}
+            {onOpenPalette && (
+              <button
+                type="button"
+                onClick={onOpenPalette}
+                className="px-3 py-2.5 rounded-xl bg-white hover:bg-[#F4F8F5] text-[#5E7268] border border-[var(--season-border)] text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-all"
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span>Ctrl+K</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -247,6 +273,100 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* «Bugun nima qilish kerak?» Priority Strip */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-[var(--season-ink)]">Bugun nima qilish kerak?</h2>
+          <span className="text-xs text-[#5E7268]">
+            3 ta asosiy tavsiya
+          </span>
+        </div>
+        <div className="grid sm:grid-cols-3 gap-3">
+          {(() => {
+            const dryField = farmFields.find((f) => {
+              const s = getLatestSensor(data.sensors, f.id);
+              return s && s.moisture < 28;
+            });
+            const pendingTasks = data.agroTasks.filter(
+              (t) => t.farmId === data.selectedFarmId && !t.done
+            ).length;
+            const todayCards: {
+              step: string;
+              title: string;
+              desc: string;
+              tone: string;
+              target: ViewId;
+            }[] = [
+              dryField
+                ? {
+                    step: 'Shoshilinch',
+                    title: `${dryField.name}ni sug‘orish`,
+                    desc: 'Namlik pasaygan — aqlli suv hisoblagichda me’yorni ko‘ring.',
+                    tone: 'border-red-200 bg-red-50/60 text-red-900',
+                    target: 'planner',
+                  }
+                : {
+                    step: '1-qadam',
+                    title: 'Dalalarni NDVI’da ko‘rish',
+                    desc: 'Google Maps’da har bir maydonning salomatlik holatini tekshiring.',
+                    tone: 'border-emerald-200 bg-emerald-50/60 text-emerald-950',
+                    target: 'map',
+                  },
+              upcomingRotation
+                ? {
+                    step: 'Navbat',
+                    title: `${upcomingRotation.canalName} navbati`,
+                    desc: `Yaqin sana: ${upcomingRotation.nextTurnDate} (limit ${upcomingRotation.limitPercent}%).`,
+                    tone: 'border-amber-200 bg-amber-50/60 text-amber-950',
+                    target: 'deficit',
+                  }
+                : {
+                    step: '2-qadam',
+                    title: 'IoT yoki qo‘lda namlik yozish',
+                    desc: 'Yangi kuzatuv yoki ESP32 datchik signalini jurnalga kiriting.',
+                    tone: 'border-sky-200 bg-sky-50/60 text-sky-950',
+                    target: 'sensors',
+                  },
+              pendingTasks > 0
+                ? {
+                    step: 'Reja',
+                    title: `${pendingTasks} ta ochiq agro-vazifa`,
+                    desc: 'Ekin taqvimida bugungi o‘g‘itlash va parvarish ishlarini belgilang.',
+                    tone: 'border-indigo-200 bg-indigo-50/60 text-indigo-950',
+                    target: 'calendar',
+                  }
+                : {
+                    step: '3-qadam',
+                    title: 'QR suv pasportini tayyorlash',
+                    desc: 'Subsidiya va taqdimot uchun rasmiy PDF pasportni tekshiring.',
+                    tone: 'border-[var(--season-border-strong)] bg-[var(--season-accent-soft)] text-[var(--season-ink)]',
+                    target: 'reports',
+                  },
+            ];
+
+            return todayCards.map((c) => (
+              <button
+                key={c.title}
+                type="button"
+                onClick={() => onNavigate(c.target)}
+                className={`text-left rounded-2xl border p-4 hover:-translate-y-0.5 hover:shadow-sm transition-all flex flex-col justify-between gap-2 ${c.tone}`}
+              >
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-wide opacity-75">
+                    {c.step}
+                  </span>
+                  <div className="text-sm font-bold mt-0.5">{c.title}</div>
+                  <p className="text-xs opacity-80 mt-1 leading-snug">{c.desc}</p>
+                </div>
+                <span className="text-xs font-semibold inline-flex items-center gap-1">
+                  Ochish <ArrowRight className="w-3 h-3" />
+                </span>
+              </button>
+            ));
+          })()}
+        </div>
+      </section>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

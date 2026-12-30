@@ -46,7 +46,15 @@ type GuideGroupId = 'all' | 'farm' | 'water' | 'ai' | 'system';
 type GuideTab = 'start' | 'features' | 'faq';
 
 interface FeatureGuideItem {
-  id: ViewId | 'pwa' | 'seasons' | 'modes';
+  id:
+    | ViewId
+    | 'pwa'
+    | 'seasons'
+    | 'modes'
+    | 'uiControls'
+    | 'iotBridge'
+    | 'ndviOverlay'
+    | 'waterLeaderboard';
   navView?: ViewId;
   group: Exclude<GuideGroupId, 'all'>;
   groupLabel: string;
@@ -645,25 +653,111 @@ const FEATURE_GUIDES: FeatureGuideItem[] = [
     group: 'system',
     groupLabel: 'Bilim va tizim',
     title: 'Taqdimot (Slaydlar)',
-    shortDesc: '«Ixtirochilikka qadam» uchun rasmlar bilan boyitilgan 12 slaydli taqdimot, nutq va PDF',
+    shortDesc: '«Ixtirochilikka qadam» uchun rasmlar bilan boyitilgan 14 slaydli taqdimot, nutq va PDF',
     purpose:
-      'Hakamlar oldida loyihani professional darajada himoya qilish uchun maxsus rasmlar bilan tushuntirilgan 12 ta slayd, spiker nutqi matni, hakamlar savollariga javoblar va to‘liq ekran rejimini taqdim etadi.',
+      'Hakamlar oldida loyihani professional darajada himoya qilish uchun maxsus rasmlar, NDVI, ESP32/IoT ko‘prigi, suv reytingi, 3 til va yangi qulayliklar kiritilgan 14 ta slayd, spiker nutqi matni, hakamlar Q&A hamda to‘liq ekran rejimini taqdim etadi.',
     steps: [
       'Menyudan «Taqdimot (Slaydlar)» bo‘limini oching va proyektor uchun «To‘liq ekran (F)» tugmasini bosing.',
       'Slaydlarni klaviaturadagi ← / → / Space tugmalari bilan almashtiring, «Spiker nutqi (S)» tugmasi bilan tayyor matnni ko‘ring.',
-      'Kerakli slaydda «Jonli demo» tugmasini bosib saytning haqiqiy bo‘limiga o‘ting yoki «PDF / Chop etish» orqali barcha slaydlarni PDF qilib saqlang.',
+      'Kerakli slaydda «Jonli demo» tugmasini bosib saytning haqiqiy bo‘limiga o‘ting yoki «PDF / Chop etish» orqali barcha 14 slaydni PDF qilib saqlang.',
     ],
-    tip: '«Hakamlar Q&A (Q)» tugmasida eng ko‘p beriladigan 5 ta savol va qisqa ishonchli javoblar jamlangan.',
+    tip: '«Hakamlar Q&A (Q)» tugmasida eng ko‘p beriladigan 7 ta savol (jumladan IoT, 3 til, oflayn va Hakamlar turi haqida) hamda qisqa ishonchli javoblar jamlangan.',
     icon: Presentation,
     iconTile: 'bg-emerald-100 text-[#136F4E]',
-    keywords: 'taqdimot slayd prezentatsiya ixtirochilikka qadam nutq spiker hakamlar pdf',
+    keywords: 'taqdimot slayd prezentatsiya ixtirochilikka qadam nutq spiker hakamlar pdf 14',
+  },
+  {
+    id: 'uiControls',
+    group: 'system',
+    groupLabel: 'Bilim va tizim',
+    title: 'Fermer / To‘liq rejim, Tungi rejim, Til va Ctrl+K qidiruv',
+    shortDesc: 'Menyuni soddalashtirish, tungi ko‘rinish, katta shrift, O‘z/Ўз/Ру tillar va tezkor qidiruv.',
+    purpose:
+      'Har bir foydalanuvchi o‘ziga mos qulay ko‘rinishda ishlashi uchun: yangi fermerlar uchun 8 ta asosiy tugmali soddalashtirilgan menyu, quyosh/qorong‘i uchun Tungi rejim va katta shrift, shuningdek Ctrl+K orqali bir soniyada qidiruv.',
+    steps: [
+      'Chap menyu tepasidagi «Fermer (8) / To‘liq (26)» tugmasi orqali soddalashtirilgan yoki to‘liq ko‘rinishni tanlang.',
+      'Yuqori paneldan tilni (O‘z / Ўз / Ру), katta shriftni (A) va Tungi rejimni (oy/quyosh belgisi) almashtiring.',
+      'Istalgan bo‘lim, dala yoki sozlamani tez topish uchun Ctrl+K bosing yoki «Qidirish…» tugmasidan foydalaning.',
+    ],
+    tip: 'Telefondan kirganingizda pastda 5 ta tezkor tugmali mobil menyu («Bosh», «Xarita», «Hisob», «AI», «Yana») avtomatik chiqadi.',
+    icon: Compass,
+    iconTile: 'bg-indigo-100 text-indigo-700',
+    keywords: 'tungi rejim dark mode katta shrift til kirill rus ctrl+k qidiruv fermer oddiy menyu mobil',
+  },
+  {
+    id: 'iotBridge',
+    navView: 'sensors',
+    group: 'farm',
+    groupLabel: 'Xo‘jalik va dala',
+    title: 'ESP32 / IoT datchik jonli ulanish ko‘prigi',
+    shortDesc: 'Arzon ESP32 tuproq namligi datchigidan jonli signal qabul qilish va sinov simulyatori.',
+    purpose:
+      'TOMCHIAQL qurilmasiz ham ishlaydi, ammo $5 lik ESP32 va tuproq namlik datchigi ulansa, namlik/harorat/EC/pH ma’lumotlarini jonli qabul qilib dalaga 1 bosishda saqlash imkonini beradi.',
+    steps: [
+      '«Dala kuzatuvlari» bo‘limiga kiring — yuqorida «IoT datchik (ESP32) jonli ulanish ko‘prigi» joylashgan.',
+      'Hakamlar oldida jonli ko‘rsatish uchun «Sinov signali yuborish» tugmasini bosing — yangi paket real API orqali keladi.',
+      'Kelgan signalni «Dalaga saqlash» tugmasi bilan to‘g‘ridan-to‘g‘ri tanlangan dala tarixiga qo‘shing.',
+    ],
+    tip: 'Kartaning chap tomonida tayyor 3 simli ulanish sxemasi va nusxalab olinadigan JSON namunasi bor.',
+    icon: Activity,
+    iconTile: 'bg-teal-100 text-teal-700',
+    keywords: 'iot esp32 arduino datchik sensor signal api namlik',
+  },
+  {
+    id: 'ndviOverlay',
+    navView: 'map',
+    group: 'farm',
+    groupLabel: 'Xo‘jalik va dala',
+    title: 'NDVI dala salomatligi qatlami (Google Maps)',
+    shortDesc: 'Dalalarni sog‘lom (yashil), o‘rtacha (sariq) va stress (qizil) zonalarda ko‘rish.',
+    purpose:
+      'Har bir chizilgan dala uchun tuproq namligi va sho‘rlanish (EC) ko‘rsatkichlari asosida NDVI salomatlik indeksini hisoblab, muammoli maydonni xaritada darhol rang bilan ko‘rsatadi.',
+    steps: [
+      '«Yer xaritasi» bo‘limini oching va asboblar panelidagi «NDVI (Salomatlik)» tugmasini bosing.',
+      'Xaritada pastki chap burchakda ranglar shkalasi (0.70+ sog‘lom, 0.48–0.69 o‘rtacha, <0.48 stress) chiqadi.',
+      'Istalgan dala ustiga bosib, uning aniq NDVI bahosini ko‘ring.',
+    ],
+    tip: 'Hakamlar uchun 2 daqiqalik jonli tur («Hakamlar turi» tugmasi) ham aynan shu NDVI xaritadan boshlanadi.',
+    icon: MapIcon,
+    iconTile: 'bg-sky-100 text-sky-700',
+    keywords: 'ndvi salomatlik vegetatsiya xarita google maps rang zona stress',
+  },
+  {
+    id: 'waterLeaderboard',
+    navView: 'impact',
+    group: 'water',
+    groupLabel: 'Suv, iqlim va agro',
+    title: 'Tuman suv tejash reytingi va raqamli nishonlar',
+    shortDesc: 'Suvni tejagan xo‘jaliklar jadvali va faollik asosida ochiladigan yutuq nishonlari.',
+    purpose:
+      'Fermerlarni suvni ko‘proq tejashga undash uchun hududiy solishtirma reyting va «Oltin tomchi», «Sun’iy yo‘ldosh xaritachisi», «Sho‘r kurashchisi», «Tejamkor xo‘jalik» nishonlarini ko‘rsatadi.',
+    steps: [
+      '«Suv samaradorligi» bo‘limiga kiring va pastga tushing.',
+      'O‘zingizning suv hisobingiz, xaritada chizilgan dalangiz va sho‘rlanish tahlilingizga qarab nishonlar avtomatik ochiladi.',
+    ],
+    tip: 'Har safar yangi suv tejovchi hisob-kitob saqlaganingizda reyting foizingiz yangilanadi.',
+    icon: BarChart2,
+    iconTile: 'bg-green-100 text-green-700',
+    keywords: 'reyting liderlar nishon yutuq oltin tomchi musobaqa',
   },
 ];
 
 const FAQ_ITEMS: { q: string; a: string }[] = [
   {
+    q: '«Hakamlar turi (2 daq)» nima va qanday ishlatiladi?',
+    a: 'Yuqori paneldagi (yoki Boshqaruv panelidagi) «Hakamlar turi» tugmasini bossangiz, pastki burchakda 5 bosqichli kichik yo‘riqnoma ochiladi: NDVI xarita → Suv hisobi → AI kasallik tahlili → Mavsum simulyatori → QR suv pasporti. Har bir qadamda spiker uchun tayyor nutq matni ham bor.',
+  },
+  {
+    q: 'Saytni O‘zbek kirill yoki Rus tilida ochsa bo‘ladimi?',
+    a: 'Ha. Yuqori paneldagi globusli «O‘z / Ўз / Ру» tugmasini bosib O‘zbek (lotin), Ўзбек (кирилл) va Русский tillari o‘rtasida bir soniyada almashishingiz mumkin.',
+  },
+  {
     q: 'Loyiha taqdimotini PDF qilib yuklab olsa bo‘ladimi?',
-    a: 'Ha. «Taqdimot (Slaydlar)» bo‘limida «PDF / Chop etish» tugmasini bosing va brauzer oynasida «PDF sifatida saqlash»ni tanlang — barcha 12 ta slayd alohida gorizontal (landscape) sahifada saqlanadi.',
+    a: 'Ha. «Taqdimot (Slaydlar)» bo‘limida «PDF / Chop etish» tugmasini bosing va brauzer oynasida «PDF sifatida saqlash»ni tanlang — barcha 14 ta slayd alohida gorizontal (landscape) sahifada saqlanadi.',
+  },
+  {
+    q: 'Bildirishnomalar qo‘ng‘irog‘i va «Bugun nima qilish kerak?» nima ko‘rsatadi?',
+    a: 'Yuqori paneldagi qo‘ng‘iroqcha va Boshqaruv paneli tepasidagi 3 ta tavsiya kartasi ob-havo xavflari, yaqinlashgan sug‘orish navbati, qurib borayotgan dalalar, yuqori sho‘rlanish (EC≥4) va bajarilmagan agro-vazifalarni bir joyda ko‘rsatadi.',
   },
   {
     q: 'Ovozli dala kundaligi qanday ishlaydi — gapirsam o‘zi yozadimi?',

@@ -13,6 +13,7 @@ import {
   Farm,
   Field,
   GeoPolygon,
+  SalinityRecord,
   SensorReading,
 } from '../types';
 import { areaHaFromGeometry, formatHa, getLatestSensor, uid } from '../lib/geo';
@@ -34,6 +35,7 @@ interface MapViewProps {
   currentFarm: Farm | undefined;
   farmFields: Field[];
   sensors: SensorReading[];
+  salinityRecords?: SalinityRecord[];
   onUseDrawnArea: (areaHa: number, geometry: GeoPolygon) => void;
   onQuickSaveField: (field: Field) => void;
   onNotify: (msg: string) => void;
@@ -54,6 +56,7 @@ interface GeocodeSuggestion {
 
 type DrawTool = 'polygon' | 'rectangle' | 'measure' | null;
 type MapLayerType = 'hybrid' | 'satellite' | 'roadmap' | 'terrain';
+type PolygonOverlayMode = 'crop' | 'ndvi';
 
 const LAYER_LABELS: { id: MapLayerType; label: string }[] = [
   { id: 'hybrid', label: 'Gibrid (Sun’iy yo‘ldosh + nomlar)' },
@@ -63,6 +66,45 @@ const LAYER_LABELS: { id: MapLayerType; label: string }[] = [
 ];
 
 const ATTRIBUTION_IDS = ['gmp_mcp_codeassist_v1_aistudio'];
+
+function computeFieldNdvi(
+  field: Field,
+  sensors: SensorReading[],
+  salinityRecords: SalinityRecord[]
+): { score: number; label: string; color: string } {
+  const s = getLatestSensor(sensors, field.id);
+  const sal = salinityRecords
+    .filter((r) => r.fieldId === field.id)
+    .slice()
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
+
+  // Estimate NDVI vegetation health index (0.18 – 0.88) from live moisture & salinity
+  let score = 0.72;
+  if (s) {
+    if (s.moisture < 18) score -= 0.34;
+    else if (s.moisture < 25) score -= 0.22;
+    else if (s.moisture < 35) score -= 0.1;
+    else if (s.moisture > 85) score -= 0.18;
+    else score += 0.08;
+  } else {
+    score -= 0.08;
+  }
+
+  if (sal) {
+    if (sal.ecDsM >= 6) score -= 0.24;
+    else if (sal.ecDsM >= 4) score -= 0.15;
+    else if (sal.ecDsM >= 2.5) score -= 0.07;
+  }
+
+  score = Math.max(0.18, Math.min(0.88, Number(score.toFixed(2))));
+  if (score >= 0.7) {
+    return { score, label: 'Sog‘lom vegetatsiya', color: '#16A34A' };
+  }
+  if (score >= 0.48) {
+    return { score, label: 'Suv / o‘g‘it kerak', color: '#F59E0B' };
+  }
+  return { score, label: 'Stress / sho‘rlanish xavfi', color: '#DC2626' };
+}
 
 function computePolygonCenter(geometry: GeoPolygon): LatLngPoint | null {
   const ring =
@@ -231,6 +273,8 @@ interface FieldMapControllerProps {
   farmCenter: LatLngPoint;
   farmFields: Field[];
   sensors: SensorReading[];
+  salinityRecords: SalinityRecord[];
+  overlayMode: PolygonOverlayMode;
   layerType: MapLayerType;
   activeTool: DrawTool;
   onSetActiveTool: (tool: DrawTool) => void;
@@ -257,6 +301,8 @@ const FieldMapController: React.FC<FieldMapControllerProps> = ({
   farmCenter,
   farmFields,
   sensors,
+  salinityRecords,
+  overlayMode,
   layerType,
   activeTool,
   onSetActiveTool,
@@ -652,20 +698,23 @@ const FieldMapController: React.FC<FieldMapControllerProps> = ({
       if (pts.length < 3) return;
 
       const s = getLatestSensor(sensors, field.id);
-      const color = !s
-        ? '#0EA5E9'
-        : s.moisture < 25
-        ? '#DC2626'
-        : s.moisture > 85
-        ? '#D97706'
-        : '#16A34A';
+      const color =
+        overlayMode === 'ndvi'
+          ? computeFieldNdvi(field, sensors, salinityRecords).color
+          : !s
+          ? '#0EA5E9'
+          : s.moisture < 25
+          ? '#DC2626'
+          : s.moisture > 85
+          ? '#D97706'
+          : '#16A34A';
 
       const poly = new google.maps.Polygon({
         paths: pts,
         strokeColor: color,
-        strokeWeight: 2,
+        strokeWeight: overlayMode === 'ndvi' ? 2.5 : 2,
         fillColor: color,
-        fillOpacity: 0.24,
+        fillOpacity: overlayMode === 'ndvi' ? 0.42 : 0.24,
         map,
         zIndex: 5,
       });
@@ -686,7 +735,7 @@ const FieldMapController: React.FC<FieldMapControllerProps> = ({
     return () => {
       created.forEach((p) => p.setMap(null));
     };
-  }, [farmFields, map, sensors]);
+  }, [farmFields, map, sensors, salinityRecords, overlayMode]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -706,6 +755,7 @@ export const MapView: React.FC<MapViewProps> = ({
   currentFarm,
   farmFields,
   sensors,
+  salinityRecords = [],
   onUseDrawnArea,
   onQuickSaveField,
   onNotify,
@@ -714,6 +764,7 @@ export const MapView: React.FC<MapViewProps> = ({
   const [farmMarkerRef, farmMarker] = useAdvancedMarkerRef();
 
   const [layerType, setLayerType] = useState<MapLayerType>('hybrid');
+  const [overlayMode, setOverlayMode] = useState<PolygonOverlayMode>('crop');
   const [activeTool, setActiveTool] = useState<DrawTool>(null);
   const [vertexCount, setVertexCount] = useState(0);
   const [firstVertex, setFirstVertex] = useState<LatLngPoint | null>(null);
@@ -822,6 +873,9 @@ export const MapView: React.FC<MapViewProps> = ({
   const activeFieldSensor = selectedFieldPopup
     ? getLatestSensor(sensors, selectedFieldPopup.field.id)
     : undefined;
+  const activeFieldNdvi = selectedFieldPopup
+    ? computeFieldNdvi(selectedFieldPopup.field, sensors, salinityRecords)
+    : undefined;
 
   return (
     <div className="space-y-6">
@@ -929,6 +983,26 @@ export const MapView: React.FC<MapViewProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = overlayMode === 'ndvi' ? 'crop' : 'ndvi';
+                  setOverlayMode(next);
+                  onNotify(
+                    next === 'ndvi'
+                      ? 'NDVI (Salomatlik) qatlami yoqildi — dalalar holatiga qarab bo‘yaldi.'
+                      : 'Oddiy namlik ko‘rinishiga qaytildi.'
+                  );
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                  overlayMode === 'ndvi'
+                    ? 'bg-emerald-700 text-white shadow-xs'
+                    : 'bg-white text-[#11261E] border border-[#DCE5DF] hover:bg-[#EEF7F2]'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                {overlayMode === 'ndvi' ? 'NDVI: Yoqilgan' : 'NDVI (Salomatlik)'}
+              </button>
               {activeTool && vertexCount > 0 && (
                 <>
                   <button
@@ -983,6 +1057,8 @@ export const MapView: React.FC<MapViewProps> = ({
                 farmCenter={farmCenter}
                 farmFields={farmFields}
                 sensors={sensors}
+                salinityRecords={salinityRecords}
+                overlayMode={overlayMode}
                 layerType={layerType}
                 activeTool={activeTool}
                 onSetActiveTool={setActiveTool}
@@ -1071,10 +1147,40 @@ export const MapView: React.FC<MapViewProps> = ({
                     ) : (
                       <div className="text-[#6B8075]">Namlik kuzatuvi kiritilmagan</div>
                     )}
+                    {activeFieldNdvi && (
+                      <div className="pt-1 mt-1 border-t border-[#E2EAE5]">
+                        NDVI indeksi:{' '}
+                        <strong
+                          className="font-mono-num"
+                          style={{ color: activeFieldNdvi.color }}
+                        >
+                          {activeFieldNdvi.score.toFixed(2)}
+                        </strong>{' '}
+                        <span className="text-[11px] text-[#5E7268]">({activeFieldNdvi.label})</span>
+                      </div>
+                    )}
                   </div>
                 </InfoWindow>
               )}
             </GoogleMap>
+
+            {/* Floating NDVI Health Legend */}
+            {overlayMode === 'ndvi' && (
+              <div className="keep-light absolute bottom-3 left-3 bg-white/95 backdrop-blur-xs border border-[#DCE5DF] rounded-xl px-3 py-2 shadow-md text-[11px] text-[#11261E] space-y-1 z-10">
+                <div className="font-bold">NDVI dala salomatligi (baholash)</div>
+                <div className="flex items-center gap-3 flex-wrap">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#16A34A]" /> Sog‘lom (0.70+)
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#F59E0B]" /> O‘rtacha (0.48–0.69)
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#DC2626]" /> Stress (&lt;0.48)
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Live measurement readout bar */}
