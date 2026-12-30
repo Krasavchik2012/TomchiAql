@@ -173,19 +173,19 @@ const FEATURE_GUIDES: FeatureGuideItem[] = [
     navView: 'map',
     group: 'farm',
     groupLabel: 'Xo‘jalik va dala',
-    title: 'Yer xaritasi',
-    shortDesc: 'Sun’iy yo‘ldosh xaritasida dala chegarasini chizish va o‘lchash',
+    title: 'Yer xaritasi (Google Maps)',
+    shortDesc: 'Google Maps sun’iy yo‘ldosh xaritasida dala chegarasini chizish va o‘lchash',
     purpose:
-      'Qog‘oz yoki ruletkasiz dalangizning aniq maydonini (gektarda) sun’iy yo‘ldosh tasviridan o‘lchash va vizual ko‘rish imkonini beradi.',
+      'Qog‘oz yoki ruletkasiz dalangizning aniq maydonini (gektar va sotixda) Google Maps sun’iy yo‘ldosh tasviridan o‘lchash va vizual ko‘rish imkonini beradi.',
     steps: [
-      'Xaritada dalangizni toping va chizish asbobini tanlang.',
-      'Dala burchaklarini ketma-ket bosib, chegara chizig‘ini yoping.',
-      'Avtomatik hisoblangan maydonni ko‘rib, «Dalalar formasiga o‘tkazish» yoki tezkor saqlashni bosing.',
+      'Xaritada dalangizni qidiring va kerakli qatlamni (Gibrid, Sof sun’iy yo‘ldosh, Oddiy Google Maps yoki Relyef) tanlang.',
+      'Dala burchaklarini ketma-ket bosib, chegara chizig‘ini yoping; chizib bo‘lgach burchaklarni sudrab tuzating.',
+      'Avtomatik hisoblangan maydonni ko‘rib, «Dalalar bo‘limiga o‘tkazish» yoki tezkor saqlashni bosing.',
     ],
     tip: 'Xaritada avval saqlangan dalalaringiz ham rangli kontur sifatida namlik holati bilan birga ko‘rinadi.',
     icon: MapIcon,
     iconTile: 'bg-sky-100 text-sky-700',
-    keywords: 'xarita suniy yoldosh gps polygon olchash chegara maydon',
+    keywords: 'xarita google maps suniy yoldosh gps polygon olchash chegara maydon',
   },
   {
     id: 'sensors',
@@ -630,13 +630,13 @@ const FEATURE_GUIDES: FeatureGuideItem[] = [
       'Bir ariqdagi ortiqcha suv soatlarini boshqa muhtoj fermerlarga berish/almashish hamda kanal yorilishi, quvur oqishi yoki suv isrofini umumiy xaritada ko‘rsatish uchun.',
     steps: [
       '«Navbat almashish» bo‘limida suv berish, so‘rash yoki almashtirish e’lonini joylashtiring yoki boshqanikini «Band qilish» bilan qabul qiling.',
-      '«Isrof xaritasi»da xaritadan nuqta bosib (yoki «GPS olish» tugmasi bilan) avariya, tavsif va rasm qo‘shing.',
+      '«Isrof xaritasi»da Google Maps xaritasidan nuqta bosib (yoki «GPS olish» tugmasi bilan) avariya, tavsif va rasm qo‘shing.',
       'Muammo bartaraf etilgach «Tuzatildi» tugmasini bosing — nuqta yashil rangga o‘tadi.',
     ],
     tip: 'E’lonlar va xarita nuqtalari barcha foydalanuvchilarga umumiy ko‘rinadi, shuning uchun mahalla suv xo‘jaligini muvofiqlashtirish osonlashadi.',
     icon: ArrowLeftRight,
     iconTile: 'bg-sky-100 text-cyan-800',
-    keywords: 'birja navbat almashish ariq avariya isrof xarita sizot quvur gps',
+    keywords: 'birja navbat almashish ariq avariya isrof xarita google maps sizot quvur gps',
   },
 ];
 

@@ -213,8 +213,5 @@ html[data-season="winter"][data-frost="on"] .season-sidebar {
   }
 }
 
-.leaflet-container {
-  font-family: var(--font-sans);
-  z-index: 0;
-}
+
 

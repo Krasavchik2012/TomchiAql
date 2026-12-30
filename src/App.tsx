@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { APIProvider } from '@vis.gl/react-google-maps';
 import { User } from '@supabase/supabase-js';
 import {
   AdminSession,
@@ -100,6 +101,8 @@ import {
 } from 'lucide-react';
 
 type AuthMode = 'signed_out' | 'demo' | 'local' | 'supabase';
+
+const GOOGLE_MAPS_API_KEY = String(import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '');
 
 interface NavItemDef {
   id: ViewId;
@@ -312,6 +315,14 @@ const NAV_GROUPS: {
 
 export default function App() {
   const { meta } = useSeason();
+  const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
+
+  useEffect(() => {
+    const handler = () => setGmpQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', handler);
+    return () => window.removeEventListener('gmp-quota-exceeded', handler);
+  }, []);
+
   const [authMode, setAuthMode] = useState<AuthMode>('signed_out');
   const [supaUser, setSupaUser] = useState<User | null>(null);
   const [supaAccessToken, setSupaAccessToken] = useState<string | null>(null);
@@ -622,8 +633,31 @@ export default function App() {
   const activeFarmId = currentFarm?.id ?? data.selectedFarmId;
 
   return (
+    <APIProvider
+      apiKey={GOOGLE_MAPS_API_KEY}
+      libraries={['marker', 'geometry']}
+      language="uz"
+      region="UZ"
+    >
     <div className="min-h-screen flex flex-col season-shell">
       <SeasonalParticles />
+
+      {gmpQuotaExceeded && (
+        <div className="no-print bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+          <span>
+            Google Maps Platform quota reached. If you are the app owner, visit{' '}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-semibold text-amber-950 hover:text-amber-800"
+            >
+              maps developer site
+            </a>{' '}
+            for instructions to update your account.
+          </span>
+        </div>
+      )}
 
       {/* Top Bar */}
       <header className="no-print h-14 season-header border-b px-4 lg:px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
@@ -1348,5 +1382,6 @@ export default function App() {
         </div>
       )}
     </div>
+    </APIProvider>
   );
 }

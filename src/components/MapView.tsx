@@ -1,6 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import {
+  AdvancedMarker,
+  InfoWindow,
+  Map as GoogleMap,
+  useAdvancedMarkerRef,
+  useMap,
+  useMapsLibrary,
+} from '@vis.gl/react-google-maps';
 import {
   CROP_NAMES,
   CropType,
@@ -11,17 +17,17 @@ import {
 } from '../types';
 import { areaHaFromGeometry, formatHa, getLatestSensor, uid } from '../lib/geo';
 import {
+  Check,
   Compass,
   Layers,
   MapPin,
   Pentagon,
+  Plus,
   Ruler,
   Search,
   Square,
   Trash2,
   Undo2,
-  Check,
-  Plus,
 } from 'lucide-react';
 
 interface MapViewProps {
@@ -52,9 +58,11 @@ type MapLayerType = 'hybrid' | 'satellite' | 'roadmap' | 'terrain';
 const LAYER_LABELS: { id: MapLayerType; label: string }[] = [
   { id: 'hybrid', label: 'Gibrid (Sun’iy yo‘ldosh + nomlar)' },
   { id: 'satellite', label: 'Sof sun’iy yo‘ldosh' },
-  { id: 'roadmap', label: 'Oddiy xarita (OSM)' },
+  { id: 'roadmap', label: 'Oddiy xarita (Google Maps)' },
   { id: 'terrain', label: 'Relyef xaritasi' },
 ];
+
+const ATTRIBUTION_IDS = ['gmp_mcp_codeassist_v1_aistudio'];
 
 function computePolygonCenter(geometry: GeoPolygon): LatLngPoint | null {
   const ring =
@@ -80,10 +88,6 @@ function geoToLatLngs(geometry: GeoPolygon): LatLngPoint[] {
   return ring.map(([lng, lat]) => ({ lat, lng }));
 }
 
-function toLatLngTuples(path: LatLngPoint[]): L.LatLngTuple[] {
-  return path.map((p) => [p.lat, p.lng]);
-}
-
 function pathToGeoPolygon(path: LatLngPoint[]): GeoPolygon {
   const coords = path.map((p) => [p.lng, p.lat]);
   if (coords.length > 0) {
@@ -96,29 +100,38 @@ function pathToGeoPolygon(path: LatLngPoint[]): GeoPolygon {
   return { type: 'Polygon', coordinates: [coords] };
 }
 
-function computePerimeterMeters(path: LatLngPoint[], closed: boolean): number {
-  if (path.length < 2) return 0;
-  let total = 0;
-  for (let i = 0; i < path.length - 1; i++) {
-    total += L.latLng(path[i].lat, path[i].lng).distanceTo(
-      L.latLng(path[i + 1].lat, path[i + 1].lng)
-    );
-  }
-  if (closed && path.length >= 3) {
-    total += L.latLng(path[path.length - 1].lat, path[path.length - 1].lng).distanceTo(
-      L.latLng(path[0].lat, path[0].lng)
-    );
-  }
-  return total;
+function haversineMeters(a: LatLngPoint, b: LatLngPoint): number {
+  const R = 6371008.8;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const sinLat = Math.sin(dLat / 2);
+  const sinLng = Math.sin(dLng / 2);
+  const h =
+    sinLat * sinLat + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * sinLng * sinLng;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+function computePerimeterMeters(
+  path: LatLngPoint[],
+  closed: boolean,
+  geometryLib: google.maps.GeometryLibrary | null
+): number {
+  if (path.length < 2) return 0;
+  const distBetween = (a: LatLngPoint, b: LatLngPoint) => {
+    if (geometryLib?.spherical) {
+      return geometryLib.spherical.computeDistanceBetween(a, b);
+    }
+    return haversineMeters(a, b);
+  };
+  let total = 0;
+  for (let i = 0; i < path.length - 1; i++) {
+    total += distBetween(path[i], path[i + 1]);
+  }
+  if (closed && path.length >= 3) {
+    total += distBetween(path[path.length - 1], path[0]);
+  }
+  return total;
 }
 
 const PlaceSearchBox: React.FC<{
@@ -213,236 +226,180 @@ const PlaceSearchBox: React.FC<{
   );
 };
 
-export const MapView: React.FC<MapViewProps> = ({
-  currentFarm,
+interface FieldMapControllerProps {
+  currentFarm: Farm | undefined;
+  farmCenter: LatLngPoint;
+  farmFields: Field[];
+  sensors: SensorReading[];
+  layerType: MapLayerType;
+  activeTool: DrawTool;
+  onSetActiveTool: (tool: DrawTool) => void;
+  onSelectFieldPopup: (info: { field: Field; pos: LatLngPoint } | null) => void;
+  onVertexCountChange: (count: number) => void;
+  onFirstVertexChange: (pt: LatLngPoint | null) => void;
+  onPolygonMetrics: (geo: GeoPolygon | null, areaHa: number, perimeterM: number) => void;
+  onMeasuredDist: (distM: number) => void;
+  onNotify: (msg: string) => void;
+  apiRef: React.MutableRefObject<FieldMapActions | null>;
+}
+
+interface FieldMapActions {
+  clearInProgress: () => void;
+  clearFinished: () => void;
+  finalizeCurrentShape: () => void;
+  undoVertex: () => void;
+  panTo: (loc: LatLngPoint, zoom?: number) => void;
+  fitBoundsBox: (bbox: number[]) => void;
+  zoomToField: (field: Field) => void;
+}
+
+const FieldMapController: React.FC<FieldMapControllerProps> = ({
+  farmCenter,
   farmFields,
   sensors,
-  onUseDrawnArea,
-  onQuickSaveField,
+  layerType,
+  activeTool,
+  onSetActiveTool,
+  onSelectFieldPopup,
+  onVertexCountChange,
+  onFirstVertexChange,
+  onPolygonMetrics,
+  onMeasuredDist,
   onNotify,
+  apiRef,
 }) => {
-  const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const baseLayersRef = useRef<L.TileLayer[]>([]);
-  const farmMarkerRef = useRef<L.Marker | null>(null);
-  const savedLayerGroupRef = useRef<L.LayerGroup | null>(null);
-  const finishedLayerGroupRef = useRef<L.LayerGroup | null>(null);
-  const inProgressLayerGroupRef = useRef<L.LayerGroup | null>(null);
+  const map = useMap('tomchiaql-field-map');
+  const geometryLib = useMapsLibrary('geometry');
 
-  const [layerType, setLayerType] = useState<MapLayerType>('hybrid');
-  const [activeTool, setActiveTool] = useState<DrawTool>(null);
-  const [vertexCount, setVertexCount] = useState(0);
-  const [drawnAreaHa, setDrawnAreaHa] = useState(0);
-  const [drawnPerimeterM, setDrawnPerimeterM] = useState(0);
-  const [measuredDistM, setMeasuredDistM] = useState(0);
-  const [drawnGeometry, setDrawnGeometry] = useState<GeoPolygon | null>(null);
-
-  const [quickName, setQuickName] = useState('');
-  const [quickCrop, setQuickCrop] = useState<CropType>('wheat');
+  const savedPolygonsRef = useRef<google.maps.Polygon[]>([]);
+  const inProgressShapeRef = useRef<
+    google.maps.Polygon | google.maps.Rectangle | google.maps.Polyline | null
+  >(null);
+  const finishedShapeRef = useRef<google.maps.Polygon | google.maps.Polyline | null>(null);
+  const finishedListenersRef = useRef<google.maps.MapsEventListener[]>([]);
 
   const pathRef = useRef<LatLngPoint[]>([]);
   const rectStartRef = useRef<LatLngPoint | null>(null);
   const isDrawingRef = useRef(false);
   const activeToolRef = useRef<DrawTool>(null);
-  const inProgressShapeRef = useRef<L.Polygon | L.Rectangle | L.Polyline | null>(null);
-  const finishedPolyRef = useRef<L.Polygon | null>(null);
+  const prevFarmCoordsRef = useRef<string>('');
+
   const onNotifyRef = useRef(onNotify);
   onNotifyRef.current = onNotify;
+  const onSelectFieldPopupRef = useRef(onSelectFieldPopup);
+  onSelectFieldPopupRef.current = onSelectFieldPopup;
+  const onSetActiveToolRef = useRef(onSetActiveTool);
+  onSetActiveToolRef.current = onSetActiveTool;
+  const geometryLibRef = useRef<google.maps.GeometryLibrary | null>(null);
+  geometryLibRef.current = geometryLib;
 
   useEffect(() => {
     activeToolRef.current = activeTool;
   }, [activeTool]);
 
-  const farmCenter = useMemo<LatLngPoint>(
-    () => ({
-      lat: Number(currentFarm?.lat) || 41.2995,
-      lng: Number(currentFarm?.lon) || 69.2401,
-    }),
-    [currentFarm?.lat, currentFarm?.lon]
+  // Apply map layer type & drawing cursor cleanly
+  useEffect(() => {
+    if (!map) return;
+    map.setMapTypeId(layerType);
+  }, [map, layerType]);
+
+  useEffect(() => {
+    if (!map) return;
+    map.setOptions({
+      disableDoubleClickZoom: activeTool === 'polygon' || activeTool === 'measure',
+      draggableCursor: activeTool ? 'crosshair' : undefined,
+    });
+  }, [map, activeTool]);
+
+  // Center map when selected farm changes
+  useEffect(() => {
+    if (!map) return;
+    const key = `${farmCenter.lat.toFixed(5)},${farmCenter.lng.toFixed(5)}`;
+    if (prevFarmCoordsRef.current && prevFarmCoordsRef.current !== key) {
+      map.panTo(farmCenter);
+      map.setZoom(15);
+    }
+    prevFarmCoordsRef.current = key;
+  }, [map, farmCenter.lat, farmCenter.lng]);
+
+  const updatePolygonMetrics = useCallback(
+    (path: LatLngPoint[]) => {
+      const geo = pathToGeoPolygon(path);
+      onPolygonMetrics(
+        geo,
+        areaHaFromGeometry(geo),
+        computePerimeterMeters(path, true, geometryLibRef.current)
+      );
+    },
+    [onPolygonMetrics]
   );
 
-  // Initialize Leaflet map once
-  useEffect(() => {
-    const el = mapContainerRef.current;
-    if (!el || mapRef.current) return;
-
-    const map = L.map(el, {
-      center: [farmCenter.lat, farmCenter.lng],
-      zoom: 15,
-      zoomControl: true,
-    });
-
-    savedLayerGroupRef.current = L.layerGroup().addTo(map);
-    finishedLayerGroupRef.current = L.layerGroup().addTo(map);
-    inProgressLayerGroupRef.current = L.layerGroup().addTo(map);
-    mapRef.current = map;
-
-    return () => {
-      map.remove();
-      mapRef.current = null;
-      baseLayersRef.current = [];
-      farmMarkerRef.current = null;
-      savedLayerGroupRef.current = null;
-      finishedLayerGroupRef.current = null;
-      inProgressLayerGroupRef.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Switch tile layers cleanly (keyless public imagery & OSM)
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-
-    baseLayersRef.current.forEach((tl) => tl.remove());
-    baseLayersRef.current = [];
-
-    const esriSat = L.tileLayer(
-      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      {
-        attribution: 'Tasvir: Esri World Imagery',
-        maxZoom: 19,
-      }
-    );
-    const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '© OpenStreetMap',
-      maxZoom: 19,
-    });
-    const labelsOverlay = L.tileLayer(
-      'https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}{r}.png',
-      {
-        attribution: '© CARTO',
-        maxZoom: 19,
-        pane: 'overlayPane',
-      }
-    );
-    const topo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
-      attribution: '© OpenTopoMap',
-      maxZoom: 17,
-    });
-
-    if (layerType === 'hybrid') {
-      esriSat.addTo(map);
-      labelsOverlay.addTo(map);
-      baseLayersRef.current = [esriSat, labelsOverlay];
-    } else if (layerType === 'satellite') {
-      esriSat.addTo(map);
-      baseLayersRef.current = [esriSat];
-    } else if (layerType === 'terrain') {
-      topo.addTo(map);
-      baseLayersRef.current = [topo];
-    } else {
-      osm.addTo(map);
-      baseLayersRef.current = [osm];
-    }
-  }, [layerType]);
-
-  // Pan & update farm marker when selected farm changes
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-
-    map.setView([farmCenter.lat, farmCenter.lng], 15, { animate: true });
-
-    if (farmMarkerRef.current) {
-      farmMarkerRef.current.remove();
-      farmMarkerRef.current = null;
-    }
-
-    if (currentFarm) {
-      const icon = L.divIcon({
-        className: 'tomchi-farm-pin',
-        html: `<div style="width:28px;height:28px;border-radius:9999px;background:#136F4E;border:3px solid #FFFFFF;box-shadow:0 3px 10px rgba(0,0,0,0.32);display:flex;align-items:center;justify-content:center;"><div style="width:8px;height:8px;border-radius:9999px;background:#FFFFFF;"></div></div>`,
-        iconSize: [28, 28],
-        iconAnchor: [14, 14],
-      });
-
-      const marker = L.marker([farmCenter.lat, farmCenter.lng], { icon }).addTo(map);
-      marker.bindPopup(
-        `<div style="font-size:12px;line-height:1.45;">
-          <strong style="font-size:13px;color:#11261E;">${escapeHtml(currentFarm.name)}</strong><br/>
-          <span style="color:#5E7268;">${escapeHtml(currentFarm.location)}</span><br/>
-          <span style="font-family:monospace;font-size:11px;color:#136F4E;">${farmCenter.lat.toFixed(5)}, ${farmCenter.lng.toFixed(5)}</span>
-        </div>`
-      );
-      farmMarkerRef.current = marker;
-    }
-  }, [currentFarm, farmCenter.lat, farmCenter.lng]);
-
-  const updatePolygonMetrics = useCallback((path: LatLngPoint[]) => {
-    const geo = pathToGeoPolygon(path);
-    setDrawnGeometry(geo);
-    setDrawnAreaHa(areaHaFromGeometry(geo));
-    setDrawnPerimeterM(computePerimeterMeters(path, true));
-  }, []);
-
   const clearInProgress = useCallback(() => {
-    inProgressLayerGroupRef.current?.clearLayers();
-    inProgressShapeRef.current = null;
+    if (inProgressShapeRef.current) {
+      inProgressShapeRef.current.setMap(null);
+      inProgressShapeRef.current = null;
+    }
     pathRef.current = [];
     rectStartRef.current = null;
     isDrawingRef.current = false;
-    setVertexCount(0);
-    if (mapContainerRef.current) {
-      mapContainerRef.current.style.cursor = '';
-    }
-  }, []);
+    onVertexCountChange(0);
+    onFirstVertexChange(null);
+  }, [onFirstVertexChange, onVertexCountChange]);
 
   const clearFinished = useCallback(() => {
-    finishedLayerGroupRef.current?.clearLayers();
-    finishedPolyRef.current = null;
-    setDrawnGeometry(null);
-    setDrawnAreaHa(0);
-    setDrawnPerimeterM(0);
-    setMeasuredDistM(0);
-  }, []);
+    finishedListenersRef.current.forEach((l) => l.remove());
+    finishedListenersRef.current = [];
+    if (finishedShapeRef.current) {
+      finishedShapeRef.current.setMap(null);
+      finishedShapeRef.current = null;
+    }
+    onPolygonMetrics(null, 0, 0);
+    onMeasuredDist(0);
+  }, [onMeasuredDist, onPolygonMetrics]);
 
   const renderEditablePolygon = useCallback(
     (initialPath: LatLngPoint[]) => {
-      const group = finishedLayerGroupRef.current;
-      if (!group) return;
-      group.clearLayers();
+      if (!map) return;
+      clearFinished();
 
-      const workingPath = initialPath.map((p) => ({ ...p }));
-      const poly = L.polygon(
-        toLatLngTuples(workingPath),
-        {
-          color: '#10B981',
-          weight: 2.5,
-          fillColor: '#10B981',
-          fillOpacity: 0.28,
-        }
-      ).addTo(group);
-      finishedPolyRef.current = poly;
-
-      // Draggable vertex handles for fine-tuning corners
-      workingPath.forEach((pt, idx) => {
-        const handleIcon = L.divIcon({
-          className: 'tomchi-vertex-handle',
-          html: `<div style="width:12px;height:12px;border-radius:9999px;background:#FFFFFF;border:2.5px solid #136F4E;box-shadow:0 1px 4px rgba(0,0,0,0.35);cursor:grab;"></div>`,
-          iconSize: [12, 12],
-          iconAnchor: [6, 6],
-        });
-        const handle = L.marker([pt.lat, pt.lng], {
-          icon: handleIcon,
-          draggable: true,
-        }).addTo(group);
-
-        handle.on('drag', () => {
-          const pos = handle.getLatLng();
-          workingPath[idx] = { lat: pos.lat, lng: pos.lng };
-          poly.setLatLngs(toLatLngTuples(workingPath));
-          updatePolygonMetrics(workingPath);
-        });
+      const poly = new google.maps.Polygon({
+        paths: initialPath,
+        strokeColor: '#10B981',
+        strokeWeight: 2.5,
+        fillColor: '#10B981',
+        fillOpacity: 0.28,
+        editable: true,
+        draggable: false,
+        map,
+        zIndex: 20,
       });
 
-      updatePolygonMetrics(workingPath);
+      const syncMetrics = () => {
+        const mvcPath = poly.getPath();
+        const nextPts: LatLngPoint[] = [];
+        for (let i = 0; i < mvcPath.getLength(); i++) {
+          const p = mvcPath.getAt(i);
+          nextPts.push({ lat: p.lat(), lng: p.lng() });
+        }
+        if (nextPts.length >= 3) {
+          updatePolygonMetrics(nextPts);
+        }
+      };
+
+      const mvcPath = poly.getPath();
+      finishedListenersRef.current = [
+        mvcPath.addListener('set_at', syncMetrics),
+        mvcPath.addListener('insert_at', syncMetrics),
+        mvcPath.addListener('remove_at', syncMetrics),
+      ];
+
+      finishedShapeRef.current = poly;
+      updatePolygonMetrics(initialPath);
     },
-    [updatePolygonMetrics]
+    [clearFinished, map, updatePolygonMetrics]
   );
 
   const finalizeCurrentShape = useCallback(() => {
-    const map = mapRef.current;
     if (!map || !isDrawingRef.current) return;
     const tool = activeToolRef.current;
 
@@ -453,9 +410,8 @@ export const MapView: React.FC<MapViewProps> = ({
       }
       const finalPath = [...pathRef.current];
       clearInProgress();
-      clearFinished();
       renderEditablePolygon(finalPath);
-      setActiveTool(null);
+      onSetActiveToolRef.current(null);
       return;
     }
 
@@ -468,83 +424,102 @@ export const MapView: React.FC<MapViewProps> = ({
       clearInProgress();
       clearFinished();
 
-      const group = finishedLayerGroupRef.current;
-      if (group) {
-        L.polyline(
-          toLatLngTuples(finalPath),
-          { color: '#F59E0B', weight: 3.5 }
-        ).addTo(group);
-      }
-      setMeasuredDistM(computePerimeterMeters(finalPath, false));
-      setActiveTool(null);
-    }
-  }, [clearInProgress, clearFinished, renderEditablePolygon]);
-
-  // Manage map doubleClickZoom & cursor during active drawing
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-
-    if (activeTool === 'polygon' || activeTool === 'measure') {
-      map.doubleClickZoom.disable();
-    } else {
-      map.doubleClickZoom.enable();
-    }
-
-    if (mapContainerRef.current) {
-      mapContainerRef.current.style.cursor = activeTool ? 'crosshair' : '';
-    }
-  }, [activeTool]);
-
-  // Leaflet drawing event handlers
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-
-    const placeFirstVertexDot = (pos: LatLngPoint) => {
-      const group = inProgressLayerGroupRef.current;
-      if (!group) return;
-
-      const dotIcon = L.divIcon({
-        className: 'tomchi-start-dot',
-        html: `<div title="Yopish uchun bosing" style="width:14px;height:14px;border-radius:9999px;background:#10B981;border:2.5px solid #FFFFFF;box-shadow:0 1px 4px rgba(0,0,0,0.4);cursor:pointer;"></div>`,
-        iconSize: [14, 14],
-        iconAnchor: [7, 7],
+      const line = new google.maps.Polyline({
+        path: finalPath,
+        strokeColor: '#F59E0B',
+        strokeWeight: 3.5,
+        map,
+        zIndex: 20,
       });
+      finishedShapeRef.current = line;
+      onMeasuredDist(computePerimeterMeters(finalPath, false, geometryLibRef.current));
+      onSetActiveToolRef.current(null);
+    }
+  }, [clearFinished, clearInProgress, map, onMeasuredDist, renderEditablePolygon]);
 
-      const dot = L.marker([pos.lat, pos.lng], { icon: dotIcon, zIndexOffset: 1000 }).addTo(group);
-      dot.on('click', (ev) => {
-        L.DomEvent.stopPropagation(ev);
-        if (activeToolRef.current === 'polygon' && pathRef.current.length >= 3) {
-          finalizeCurrentShape();
+  const undoVertex = useCallback(() => {
+    if (pathRef.current.length <= 1) {
+      clearInProgress();
+      onSetActiveToolRef.current(null);
+      return;
+    }
+    pathRef.current = pathRef.current.slice(0, -1);
+    onVertexCountChange(pathRef.current.length);
+    const shape = inProgressShapeRef.current;
+    if (shape instanceof google.maps.Polygon || shape instanceof google.maps.Polyline) {
+      shape.setPath(pathRef.current);
+    }
+    if (activeToolRef.current === 'measure') {
+      onMeasuredDist(computePerimeterMeters(pathRef.current, false, geometryLibRef.current));
+    }
+  }, [clearInProgress, onMeasuredDist, onVertexCountChange]);
+
+  // Expose imperative actions to parent toolbar & sidebar
+  useEffect(() => {
+    apiRef.current = {
+      clearInProgress,
+      clearFinished,
+      finalizeCurrentShape,
+      undoVertex,
+      panTo: (loc, zoom = 15) => {
+        if (!map) return;
+        map.panTo(loc);
+        map.setZoom(zoom);
+      },
+      fitBoundsBox: (bbox) => {
+        if (!map || bbox.length !== 4) return;
+        const bounds = new google.maps.LatLngBounds(
+          { lat: bbox[0], lng: bbox[2] },
+          { lat: bbox[1], lng: bbox[3] }
+        );
+        map.fitBounds(bounds);
+      },
+      zoomToField: (field) => {
+        if (!map || !field.geometry) return;
+        const pts = geoToLatLngs(field.geometry);
+        if (pts.length === 0) return;
+        const bounds = new google.maps.LatLngBounds();
+        pts.forEach((p) => bounds.extend(p));
+        map.fitBounds(bounds, 40);
+        const center = computePolygonCenter(field.geometry);
+        if (center) {
+          onSelectFieldPopupRef.current({ field, pos: center });
         }
-      });
+      },
     };
+    return () => {
+      apiRef.current = null;
+    };
+  }, [apiRef, clearFinished, clearInProgress, finalizeCurrentShape, map, undoVertex]);
 
-    const handleClick = (ev: L.LeafletMouseEvent) => {
+  // Drawing mouse event listeners
+  useEffect(() => {
+    if (!map) return;
+
+    const clickListener = map.addListener('click', (ev: google.maps.MapMouseEvent) => {
       const tool = activeToolRef.current;
-      if (!tool) return;
-      const pt: LatLngPoint = { lat: ev.latlng.lat, lng: ev.latlng.lng };
-      const group = inProgressLayerGroupRef.current;
-      if (!group) return;
+      if (!tool) {
+        onSelectFieldPopupRef.current(null);
+        return;
+      }
+      if (!ev.latLng) return;
+      const pt: LatLngPoint = { lat: ev.latLng.lat(), lng: ev.latLng.lng() };
 
       if (tool === 'rectangle') {
         if (!isDrawingRef.current) {
           clearFinished();
           rectStartRef.current = pt;
           isDrawingRef.current = true;
-          const rect = L.rectangle(
-            [
-              [pt.lat, pt.lng],
-              [pt.lat, pt.lng],
-            ],
-            {
-              color: '#10B981',
-              weight: 2.5,
-              fillColor: '#10B981',
-              fillOpacity: 0.24,
-            }
-          ).addTo(group);
+          const rect = new google.maps.Rectangle({
+            bounds: { north: pt.lat, south: pt.lat, east: pt.lng, west: pt.lng },
+            strokeColor: '#10B981',
+            strokeWeight: 2.5,
+            fillColor: '#10B981',
+            fillOpacity: 0.24,
+            clickable: false,
+            map,
+            zIndex: 15,
+          });
           inProgressShapeRef.current = rect;
           return;
         }
@@ -563,9 +538,8 @@ export const MapView: React.FC<MapViewProps> = ({
         ];
 
         clearInProgress();
-        clearFinished();
         renderEditablePolygon(rectPath);
-        setActiveTool(null);
+        onSetActiveToolRef.current(null);
         return;
       }
 
@@ -574,101 +548,104 @@ export const MapView: React.FC<MapViewProps> = ({
           clearFinished();
           isDrawingRef.current = true;
           pathRef.current = [pt];
-          setVertexCount(1);
+          onVertexCountChange(1);
 
           if (tool === 'polygon') {
-            const poly = L.polygon([[pt.lat, pt.lng]], {
-              color: '#10B981',
-              weight: 2.5,
+            const poly = new google.maps.Polygon({
+              paths: [pt],
+              strokeColor: '#10B981',
+              strokeWeight: 2.5,
               fillColor: '#10B981',
               fillOpacity: 0.22,
-              dashArray: '6 4',
-            }).addTo(group);
+              clickable: false,
+              map,
+              zIndex: 15,
+            });
             inProgressShapeRef.current = poly;
-            placeFirstVertexDot(pt);
+            onFirstVertexChange(pt);
           } else {
-            const line = L.polyline([[pt.lat, pt.lng]], {
-              color: '#F59E0B',
-              weight: 3,
-              dashArray: '6 4',
-            }).addTo(group);
+            const line = new google.maps.Polyline({
+              path: [pt],
+              strokeColor: '#F59E0B',
+              strokeWeight: 3,
+              clickable: false,
+              map,
+              zIndex: 15,
+            });
             inProgressShapeRef.current = line;
           }
           return;
         }
 
         pathRef.current = [...pathRef.current, pt];
-        setVertexCount(pathRef.current.length);
+        onVertexCountChange(pathRef.current.length);
 
         const shape = inProgressShapeRef.current;
-        if (shape && 'setLatLngs' in shape) {
-          (shape as L.Polygon | L.Polyline).setLatLngs(toLatLngTuples(pathRef.current));
+        if (shape instanceof google.maps.Polygon || shape instanceof google.maps.Polyline) {
+          shape.setPath(pathRef.current);
         }
         if (tool === 'measure') {
-          setMeasuredDistM(computePerimeterMeters(pathRef.current, false));
+          onMeasuredDist(computePerimeterMeters(pathRef.current, false, geometryLibRef.current));
         }
       }
-    };
+    });
 
-    const handleMouseMove = (ev: L.LeafletMouseEvent) => {
+    const moveListener = map.addListener('mousemove', (ev: google.maps.MapMouseEvent) => {
       const tool = activeToolRef.current;
-      if (!tool || !isDrawingRef.current) return;
-      const pt: LatLngPoint = { lat: ev.latlng.lat, lng: ev.latlng.lng };
+      if (!tool || !isDrawingRef.current || !ev.latLng) return;
+      const pt: LatLngPoint = { lat: ev.latLng.lat(), lng: ev.latLng.lng() };
 
       if (tool === 'rectangle' && rectStartRef.current) {
         const start = rectStartRef.current;
-        const rect = inProgressShapeRef.current as L.Rectangle | null;
-        rect?.setBounds([
-          [Math.min(start.lat, pt.lat), Math.min(start.lng, pt.lng)],
-          [Math.max(start.lat, pt.lat), Math.max(start.lng, pt.lng)],
-        ]);
+        if (inProgressShapeRef.current instanceof google.maps.Rectangle) {
+          inProgressShapeRef.current.setBounds({
+            north: Math.max(start.lat, pt.lat),
+            south: Math.min(start.lat, pt.lat),
+            east: Math.max(start.lng, pt.lng),
+            west: Math.min(start.lng, pt.lng),
+          });
+        }
       }
 
       if ((tool === 'polygon' || tool === 'measure') && pathRef.current.length > 0) {
-        const shape = inProgressShapeRef.current as L.Polygon | L.Polyline | null;
-        shape?.setLatLngs(toLatLngTuples([...pathRef.current, pt]));
+        const shape = inProgressShapeRef.current;
+        if (shape instanceof google.maps.Polygon || shape instanceof google.maps.Polyline) {
+          shape.setPath([...pathRef.current, pt]);
+        }
       }
-    };
+    });
 
-    const handleDblClick = (ev: L.LeafletMouseEvent) => {
+    const dblClickListener = map.addListener('dblclick', (ev: google.maps.MapMouseEvent) => {
       const tool = activeToolRef.current;
       if ((tool === 'polygon' || tool === 'measure') && isDrawingRef.current) {
-        L.DomEvent.stop(ev);
+        ev.stop();
         finalizeCurrentShape();
       }
-    };
-
-    map.on('click', handleClick);
-    map.on('mousemove', handleMouseMove);
-    map.on('dblclick', handleDblClick);
+    });
 
     return () => {
-      map.off('click', handleClick);
-      map.off('mousemove', handleMouseMove);
-      map.off('dblclick', handleDblClick);
+      clickListener.remove();
+      moveListener.remove();
+      dblClickListener.remove();
     };
-  }, [clearFinished, clearInProgress, finalizeCurrentShape, renderEditablePolygon]);
+  }, [
+    clearFinished,
+    clearInProgress,
+    finalizeCurrentShape,
+    map,
+    onFirstVertexChange,
+    onMeasuredDist,
+    onVertexCountChange,
+    renderEditablePolygon,
+  ]);
 
-  // Keyboard shortcuts (Escape / Enter) while drawing
+  // Render saved field polygons with click-to-inspect InfoWindow
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        clearInProgress();
-        setActiveTool(null);
-      } else if (e.key === 'Enter' && isDrawingRef.current) {
-        finalizeCurrentShape();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [clearInProgress, finalizeCurrentShape]);
+    savedPolygonsRef.current.forEach((p) => p.setMap(null));
+    savedPolygonsRef.current = [];
+    if (!map) return;
 
-  // Render saved field polygons
-  useEffect(() => {
-    const group = savedLayerGroupRef.current;
-    if (!group) return;
-    group.clearLayers();
-
+    const created: google.maps.Polygon[] = [];
     farmFields.forEach((field) => {
       if (!field.geometry) return;
       const pts = geoToLatLngs(field.geometry);
@@ -683,54 +660,117 @@ export const MapView: React.FC<MapViewProps> = ({
         ? '#D97706'
         : '#16A34A';
 
-      const poly = L.polygon(
-        toLatLngTuples(pts),
-        {
-          color,
-          weight: 2,
-          fillColor: color,
-          fillOpacity: 0.24,
-        }
-      ).addTo(group);
+      const poly = new google.maps.Polygon({
+        paths: pts,
+        strokeColor: color,
+        strokeWeight: 2,
+        fillColor: color,
+        fillOpacity: 0.24,
+        map,
+        zIndex: 5,
+      });
 
-      const sensorLine = s
-        ? `Tuproq namligi: <strong>${s.moisture}%</strong> · ${s.soilTemp}°C`
-        : `<span style="color:#6B8075;">Namlik kuzatuvi kiritilmagan</span>`;
+      poly.addListener('click', (ev: google.maps.PolyMouseEvent) => {
+        if (activeToolRef.current) return;
+        const pos: LatLngPoint = ev.latLng
+          ? { lat: ev.latLng.lat(), lng: ev.latLng.lng() }
+          : computePolygonCenter(field.geometry!) || pts[0];
+        onSelectFieldPopupRef.current({ field, pos });
+      });
 
-      poly.bindPopup(
-        `<div style="font-size:12px;line-height:1.5;">
-          <strong style="font-size:13px;color:#11261E;">${escapeHtml(field.name)}</strong><br/>
-          Ekin: <strong>${escapeHtml(CROP_NAMES[field.crop])}</strong><br/>
-          Maydon: <strong>${formatHa(field.area)} ga</strong><br/>
-          ${sensorLine}
-        </div>`
-      );
+      created.push(poly);
     });
-  }, [farmFields, sensors]);
+
+    savedPolygonsRef.current = created;
+
+    return () => {
+      created.forEach((p) => p.setMap(null));
+    };
+  }, [farmFields, map, sensors]);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      finishedListenersRef.current.forEach((l) => l.remove());
+      finishedListenersRef.current = [];
+      inProgressShapeRef.current?.setMap(null);
+      finishedShapeRef.current?.setMap(null);
+      savedPolygonsRef.current.forEach((p) => p.setMap(null));
+    };
+  }, []);
+
+  return null;
+};
+
+export const MapView: React.FC<MapViewProps> = ({
+  currentFarm,
+  farmFields,
+  sensors,
+  onUseDrawnArea,
+  onQuickSaveField,
+  onNotify,
+}) => {
+  const apiRef = useRef<FieldMapActions | null>(null);
+  const [farmMarkerRef, farmMarker] = useAdvancedMarkerRef();
+
+  const [layerType, setLayerType] = useState<MapLayerType>('hybrid');
+  const [activeTool, setActiveTool] = useState<DrawTool>(null);
+  const [vertexCount, setVertexCount] = useState(0);
+  const [firstVertex, setFirstVertex] = useState<LatLngPoint | null>(null);
+  const [drawnAreaHa, setDrawnAreaHa] = useState(0);
+  const [drawnPerimeterM, setDrawnPerimeterM] = useState(0);
+  const [measuredDistM, setMeasuredDistM] = useState(0);
+  const [drawnGeometry, setDrawnGeometry] = useState<GeoPolygon | null>(null);
+
+  const [farmInfoOpen, setFarmInfoOpen] = useState(false);
+  const [selectedFieldPopup, setSelectedFieldPopup] = useState<{
+    field: Field;
+    pos: LatLngPoint;
+  } | null>(null);
+
+  const [quickName, setQuickName] = useState('');
+  const [quickCrop, setQuickCrop] = useState<CropType>('wheat');
+
+  const farmCenter = useMemo<LatLngPoint>(
+    () => ({
+      lat: Number(currentFarm?.lat) || 41.2995,
+      lng: Number(currentFarm?.lon) || 69.2401,
+    }),
+    [currentFarm?.lat, currentFarm?.lon]
+  );
+
+  const handlePolygonMetrics = useCallback(
+    (geo: GeoPolygon | null, areaHa: number, perimeterM: number) => {
+      setDrawnGeometry(geo);
+      setDrawnAreaHa(areaHa);
+      setDrawnPerimeterM(perimeterM);
+    },
+    []
+  );
+
+  // Keyboard shortcuts (Escape / Enter) while drawing
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        apiRef.current?.clearInProgress();
+        setActiveTool(null);
+      } else if (e.key === 'Enter' && activeTool && vertexCount > 0) {
+        apiRef.current?.finalizeCurrentShape();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeTool, vertexCount]);
 
   function startTool(tool: DrawTool) {
+    setSelectedFieldPopup(null);
     if (activeTool === tool) {
-      clearInProgress();
+      apiRef.current?.clearInProgress();
       setActiveTool(null);
       return;
     }
-    clearInProgress();
+    apiRef.current?.clearInProgress();
     setActiveTool(tool);
-  }
-
-  function handleUndoVertex() {
-    if (pathRef.current.length <= 1) {
-      clearInProgress();
-      setActiveTool(null);
-      return;
-    }
-    pathRef.current = pathRef.current.slice(0, -1);
-    setVertexCount(pathRef.current.length);
-    const shape = inProgressShapeRef.current as L.Polygon | L.Polyline | null;
-    shape?.setLatLngs(toLatLngTuples(pathRef.current));
-    if (activeToolRef.current === 'measure') {
-      setMeasuredDistM(computePerimeterMeters(pathRef.current, false));
-    }
   }
 
   function handleLocateMe() {
@@ -741,38 +781,11 @@ export const MapView: React.FC<MapViewProps> = ({
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const target = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        mapRef.current?.setView([target.lat, target.lng], 17, { animate: true });
+        apiRef.current?.panTo(target, 17);
         onNotify('Joriy joylashuvingizga o‘tildi.');
       },
       () => onNotify('Joylashuvga ruxsat berilmadi yoki GPS signali topilmadi.')
     );
-  }
-
-  function zoomToField(field: Field) {
-    const map = mapRef.current;
-    if (!map || !field.geometry) return;
-    const pts = geoToLatLngs(field.geometry);
-    if (pts.length === 0) return;
-    const bounds = L.latLngBounds(pts.map((p) => [p.lat, p.lng]));
-    map.fitBounds(bounds, { padding: [40, 40] });
-    const center = computePolygonCenter(field.geometry);
-    if (center) {
-      const s = getLatestSensor(sensors, field.id);
-      const sensorLine = s
-        ? `Tuproq namligi: <strong>${s.moisture}%</strong> · ${s.soilTemp}°C`
-        : `<span style="color:#6B8075;">Namlik kuzatuvi kiritilmagan</span>`;
-      L.popup()
-        .setLatLng([center.lat, center.lng])
-        .setContent(
-          `<div style="font-size:12px;line-height:1.5;">
-            <strong style="font-size:13px;color:#11261E;">${escapeHtml(field.name)}</strong><br/>
-            Ekin: <strong>${escapeHtml(CROP_NAMES[field.crop])}</strong><br/>
-            Maydon: <strong>${formatHa(field.area)} ga</strong><br/>
-            ${sensorLine}
-          </div>`
-        )
-        .openOn(map);
-    }
   }
 
   function handleQuickSave(e: React.FormEvent) {
@@ -801,16 +814,19 @@ export const MapView: React.FC<MapViewProps> = ({
       createdAt: new Date().toISOString(),
     });
     setQuickName('');
-    clearFinished();
+    apiRef.current?.clearFinished();
     onNotify(`“${clean}” (${formatHa(drawnAreaHa)} ga) xaritaga saqlandi.`);
   }
 
   const sotix = drawnAreaHa * 100;
+  const activeFieldSensor = selectedFieldPopup
+    ? getLatestSensor(sensors, selectedFieldPopup.field.id)
+    : undefined;
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-[#11261E]">Sun’iy yo‘ldosh va yer xaritasi</h1>
+        <h1 className="text-2xl font-bold text-[#11261E]">Google Maps — yer va sun’iy yo‘ldosh xaritasi</h1>
         <p className="text-sm text-[#5E7268]">
           Hududni qidiring, sun’iy yo‘ldosh tasvirida dala chegarasini chizing va gektar/sotixni
           avtomatik hisoblang
@@ -823,15 +839,10 @@ export const MapView: React.FC<MapViewProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <PlaceSearchBox
               onSelectLocation={(loc, bbox) => {
-                const map = mapRef.current;
-                if (!map) return;
                 if (bbox && bbox.length === 4) {
-                  map.fitBounds([
-                    [bbox[0], bbox[2]],
-                    [bbox[1], bbox[3]],
-                  ]);
+                  apiRef.current?.fitBoundsBox(bbox);
                 } else {
-                  map.setView([loc.lat, loc.lng], 15, { animate: true });
+                  apiRef.current?.panTo(loc, 15);
                 }
               }}
               onNotify={onNotify}
@@ -849,9 +860,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
               <button
                 type="button"
-                onClick={() => {
-                  mapRef.current?.setView([farmCenter.lat, farmCenter.lng], 15, { animate: true });
-                }}
+                onClick={() => apiRef.current?.panTo(farmCenter, 15)}
                 className="px-3 py-2 rounded-xl border border-[#DCE5DF] bg-white hover:bg-[#F4F8F5] text-xs font-semibold text-[#11261E] flex items-center gap-1.5 whitespace-nowrap"
               >
                 <MapPin className="w-3.5 h-3.5 text-[#136F4E]" />
@@ -924,14 +933,14 @@ export const MapView: React.FC<MapViewProps> = ({
                 <>
                   <button
                     type="button"
-                    onClick={handleUndoVertex}
+                    onClick={() => apiRef.current?.undoVertex()}
                     className="px-2.5 py-1.5 rounded-lg bg-white border border-[#DCE5DF] text-xs font-semibold text-[#3C5349] flex items-center gap-1"
                   >
                     <Undo2 className="w-3.5 h-3.5" /> Orqaga
                   </button>
                   <button
                     type="button"
-                    onClick={finalizeCurrentShape}
+                    onClick={() => apiRef.current?.finalizeCurrentShape()}
                     className="px-2.5 py-1.5 rounded-lg bg-[#136F4E] text-white text-xs font-semibold flex items-center gap-1"
                   >
                     <Check className="w-3.5 h-3.5" /> Tugatish
@@ -942,8 +951,8 @@ export const MapView: React.FC<MapViewProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    clearInProgress();
-                    clearFinished();
+                    apiRef.current?.clearInProgress();
+                    apiRef.current?.clearFinished();
                     setActiveTool(null);
                   }}
                   className="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-700 text-xs font-semibold flex items-center gap-1"
@@ -954,9 +963,118 @@ export const MapView: React.FC<MapViewProps> = ({
             </div>
           </div>
 
-          {/* Map Canvas Container */}
+          {/* Google Maps Canvas Container (Explicit Height — CF2) */}
           <div className="relative w-full h-[460px] sm:h-[540px] rounded-xl overflow-hidden border border-[#DCE5DF] z-0">
-            <div ref={mapContainerRef} className="w-full h-full" />
+            <GoogleMap
+              id="tomchiaql-field-map"
+              mapId="DEMO_MAP_ID"
+              defaultCenter={farmCenter}
+              defaultZoom={15}
+              mapTypeId={layerType}
+              gestureHandling="greedy"
+              streetViewControl={false}
+              mapTypeControl={false}
+              fullscreenControl
+              internalUsageAttributionIds={ATTRIBUTION_IDS}
+              style={{ width: '100%', height: '100%' }}
+            >
+              <FieldMapController
+                currentFarm={currentFarm}
+                farmCenter={farmCenter}
+                farmFields={farmFields}
+                sensors={sensors}
+                layerType={layerType}
+                activeTool={activeTool}
+                onSetActiveTool={setActiveTool}
+                onSelectFieldPopup={setSelectedFieldPopup}
+                onVertexCountChange={setVertexCount}
+                onFirstVertexChange={setFirstVertex}
+                onPolygonMetrics={handlePolygonMetrics}
+                onMeasuredDist={setMeasuredDistM}
+                onNotify={onNotify}
+                apiRef={apiRef}
+              />
+
+              {/* Active Farm AdvancedMarker */}
+              {currentFarm && (
+                <>
+                  <AdvancedMarker
+                    ref={farmMarkerRef}
+                    position={farmCenter}
+                    title={currentFarm.name}
+                    onClick={() => {
+                      setSelectedFieldPopup(null);
+                      setFarmInfoOpen(true);
+                    }}
+                  >
+                    <div className="w-7 h-7 rounded-full bg-[#136F4E] border-[3px] border-white shadow-md flex items-center justify-center cursor-pointer">
+                      <div className="w-2 h-2 rounded-full bg-white" />
+                    </div>
+                  </AdvancedMarker>
+                  {farmInfoOpen && farmMarker && (
+                    <InfoWindow
+                      anchor={farmMarker}
+                      maxWidth={240}
+                      onCloseClick={() => setFarmInfoOpen(false)}
+                    >
+                      <div className="text-xs leading-relaxed text-[#11261E] pr-1">
+                        <strong className="text-[13px] block">{currentFarm.name}</strong>
+                        <span className="text-[#5E7268] block">{currentFarm.location}</span>
+                        <span className="font-mono text-[11px] text-[#136F4E] tabular-nums">
+                          {farmCenter.lat.toFixed(5)}, {farmCenter.lng.toFixed(5)}
+                        </span>
+                      </div>
+                    </InfoWindow>
+                  )}
+                </>
+              )}
+
+              {/* Clickable first vertex dot to close polygon */}
+              {activeTool === 'polygon' && firstVertex && (
+                <AdvancedMarker
+                  position={firstVertex}
+                  title="Yopish uchun bosing"
+                  onClick={() => {
+                    if (vertexCount >= 3) {
+                      apiRef.current?.finalizeCurrentShape();
+                    }
+                  }}
+                >
+                  <div className="w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-white shadow cursor-pointer" />
+                </AdvancedMarker>
+              )}
+
+              {/* Saved Field InfoWindow */}
+              {selectedFieldPopup && (
+                <InfoWindow
+                  position={selectedFieldPopup.pos}
+                  maxWidth={240}
+                  onCloseClick={() => setSelectedFieldPopup(null)}
+                >
+                  <div className="text-xs leading-relaxed text-[#11261E] space-y-0.5 pr-1">
+                    <strong className="text-[13px] block">{selectedFieldPopup.field.name}</strong>
+                    <div>
+                      Ekin: <strong>{CROP_NAMES[selectedFieldPopup.field.crop]}</strong>
+                    </div>
+                    <div>
+                      Maydon:{' '}
+                      <strong className="tabular-nums">
+                        {formatHa(selectedFieldPopup.field.area)} ga
+                      </strong>
+                    </div>
+                    {activeFieldSensor ? (
+                      <div>
+                        Tuproq namligi:{' '}
+                        <strong className="tabular-nums">{activeFieldSensor.moisture}%</strong> ·{' '}
+                        {activeFieldSensor.soilTemp}°C
+                      </div>
+                    ) : (
+                      <div className="text-[#6B8075]">Namlik kuzatuvi kiritilmagan</div>
+                    )}
+                  </div>
+                </InfoWindow>
+              )}
+            </GoogleMap>
           </div>
 
           {/* Live measurement readout bar */}
@@ -1120,7 +1238,7 @@ export const MapView: React.FC<MapViewProps> = ({
                       {f.geometry ? (
                         <button
                           type="button"
-                          onClick={() => zoomToField(f)}
+                          onClick={() => apiRef.current?.zoomToField(f)}
                           className="mt-2 text-[#136F4E] font-semibold hover:underline"
                         >
                           Xaritada ko‘rsatish

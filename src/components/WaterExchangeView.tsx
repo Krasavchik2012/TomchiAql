@@ -1,6 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import {
+  AdvancedMarker,
+  InfoWindow,
+  Map as GoogleMap,
+  useMap,
+} from '@vis.gl/react-google-maps';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -45,6 +49,25 @@ const KIND_LABELS: Record<'offer' | 'request' | 'swap', string> = {
   swap: 'Navbat almashtirish',
 };
 
+const INCIDENT_ATTRIBUTION_IDS = ['gmp_mcp_codeassist_v1_aistudio'];
+
+const IncidentMapBridge: React.FC<{
+  panRef: React.MutableRefObject<((lat: number, lng: number, zoom?: number) => void) | null>;
+}> = ({ panRef }) => {
+  const map = useMap('tomchiaql-incidents-map');
+  useEffect(() => {
+    panRef.current = (lat: number, lng: number, zoom = 14) => {
+      if (!map) return;
+      map.panTo({ lat, lng });
+      map.setZoom(zoom);
+    };
+    return () => {
+      panRef.current = null;
+    };
+  }, [map, panRef]);
+  return null;
+};
+
 export const WaterExchangeView: React.FC<WaterExchangeViewProps> = ({
   currentFarm,
   displayName,
@@ -75,11 +98,9 @@ export const WaterExchangeView: React.FC<WaterExchangeViewProps> = ({
   const [incLon, setIncLon] = useState(currentFarm?.lon ?? 69.2401);
   const [incPhoto, setIncPhoto] = useState<string>('');
   const [busyInc, setBusyInc] = useState(false);
+  const [selectedIncident, setSelectedIncident] = useState<WaterIncidentReport | null>(null);
 
-  const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const markersLayerRef = useRef<L.LayerGroup | null>(null);
-  const pickerMarkerRef = useRef<L.CircleMarker | null>(null);
+  const panMapRef = useRef<((lat: number, lng: number, zoom?: number) => void) | null>(null);
 
   async function loadExchanges() {
     try {
@@ -109,71 +130,6 @@ export const WaterExchangeView: React.FC<WaterExchangeViewProps> = ({
     loadExchanges();
     loadIncidents();
   }, []);
-
-  // Initialize Leaflet map when Incidents tab opens
-  useEffect(() => {
-    if (tab !== 'incidents' || !mapContainerRef.current || mapRef.current) return;
-
-    const map = L.map(mapContainerRef.current).setView([incLat, incLon], 11);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap',
-    }).addTo(map);
-
-    const layer = L.layerGroup().addTo(map);
-    markersLayerRef.current = layer;
-
-    const picker = L.circleMarker([incLat, incLon], {
-      radius: 8,
-      color: '#135E7A',
-      weight: 3,
-      fillColor: '#FFFFFF',
-      fillOpacity: 1,
-    })
-      .addTo(map)
-      .bindTooltip('Tanlangan nuqta');
-    pickerMarkerRef.current = picker;
-
-    map.on('click', (e: L.LeafletMouseEvent) => {
-      const lat = Number(e.latlng.lat.toFixed(5));
-      const lon = Number(e.latlng.lng.toFixed(5));
-      setIncLat(lat);
-      setIncLon(lon);
-      picker.setLatLng([lat, lon]);
-    });
-
-    mapRef.current = map;
-    return () => {
-      map.remove();
-      mapRef.current = null;
-      markersLayerRef.current = null;
-      pickerMarkerRef.current = null;
-    };
-  }, [tab]);
-
-  // Sync markers on map
-  useEffect(() => {
-    const layer = markersLayerRef.current;
-    if (!layer) return;
-    layer.clearLayers();
-
-    incidents.forEach((item) => {
-      const color = item.status === 'resolved' ? '#16A34A' : SEVERITY_COLORS[item.severity];
-      const marker = L.circleMarker([item.lat, item.lon], {
-        radius: 9,
-        color: '#FFFFFF',
-        weight: 2,
-        fillColor: color,
-        fillOpacity: 0.9,
-      });
-      marker.bindPopup(
-        `<strong>${item.title.replace(/</g, '&lt;')}</strong><br/>` +
-          `${INCIDENT_LABELS[item.type]} · ${item.status === 'resolved' ? 'Tuzatildi' : 'Ochiq'}<br/>` +
-          `${item.description.replace(/</g, '&lt;')}`
-      );
-      marker.addTo(layer);
-    });
-  }, [incidents, tab]);
 
   async function handleCreateExchange(e: React.FormEvent) {
     e.preventDefault();
@@ -253,8 +209,7 @@ export const WaterExchangeView: React.FC<WaterExchangeViewProps> = ({
         const lon = Number(pos.coords.longitude.toFixed(5));
         setIncLat(lat);
         setIncLon(lon);
-        pickerMarkerRef.current?.setLatLng([lat, lon]);
-        mapRef.current?.setView([lat, lon], 14);
+        panMapRef.current?.(lat, lon, 14);
         onNotify('Joriy GPS koordinatalari olindi.');
       },
       () => onNotify('GPS ruxsati berilmadi. Xaritadan bosib nuqta tanlang.')
@@ -661,7 +616,83 @@ export const WaterExchangeView: React.FC<WaterExchangeViewProps> = ({
                 Xaritadan istalgan nuqtani bosib koordinatani tanlang. Qizil — shoshilinch, sariq —
                 o‘rta, yashil — tuzatilgan.
               </div>
-              <div ref={mapContainerRef} className="w-full h-[300px] sm:h-[340px]" />
+              <div className="w-full h-[300px] sm:h-[340px]">
+                <GoogleMap
+                  id="tomchiaql-incidents-map"
+                  mapId="DEMO_MAP_ID"
+                  defaultCenter={{ lat: incLat, lng: incLon }}
+                  defaultZoom={11}
+                  mapTypeId="hybrid"
+                  gestureHandling="greedy"
+                  streetViewControl={false}
+                  fullscreenControl
+                  internalUsageAttributionIds={INCIDENT_ATTRIBUTION_IDS}
+                  style={{ width: '100%', height: '100%' }}
+                  onClick={(ev) => {
+                    if (!ev.detail.latLng) return;
+                    const lat = Number(ev.detail.latLng.lat.toFixed(5));
+                    const lon = Number(ev.detail.latLng.lng.toFixed(5));
+                    setIncLat(lat);
+                    setIncLon(lon);
+                    setSelectedIncident(null);
+                  }}
+                >
+                  <IncidentMapBridge panRef={panMapRef} />
+
+                  {/* Picker marker for new report coordinates */}
+                  <AdvancedMarker
+                    position={{ lat: incLat, lng: incLon }}
+                    title="Tanlangan nuqta"
+                  >
+                    <div className="w-4 h-4 rounded-full bg-white border-[3px] border-[#135E7A] shadow-md" />
+                  </AdvancedMarker>
+
+                  {/* Reported water leak/waste markers */}
+                  {incidents.map((item) => {
+                    const color =
+                      item.status === 'resolved' ? '#16A34A' : SEVERITY_COLORS[item.severity];
+                    return (
+                      <AdvancedMarker
+                        key={item.id}
+                        position={{ lat: item.lat, lng: item.lon }}
+                        title={item.title}
+                        onClick={() => setSelectedIncident(item)}
+                      >
+                        <div
+                          className="w-5 h-5 rounded-full border-2 border-white shadow-md cursor-pointer"
+                          style={{ backgroundColor: color }}
+                        />
+                      </AdvancedMarker>
+                    );
+                  })}
+
+                  {selectedIncident && (
+                    <InfoWindow
+                      position={{ lat: selectedIncident.lat, lng: selectedIncident.lon }}
+                      maxWidth={240}
+                      onCloseClick={() => setSelectedIncident(null)}
+                    >
+                      <div className="text-xs leading-relaxed text-[#11261E] space-y-1 pr-1">
+                        <strong className="text-[13px] block">{selectedIncident.title}</strong>
+                        <div className="text-[#496157]">
+                          {INCIDENT_LABELS[selectedIncident.type]} ·{' '}
+                          {selectedIncident.status === 'resolved' ? 'Tuzatildi' : 'Ochiq'}
+                        </div>
+                        {selectedIncident.description && (
+                          <p className="text-[#5E7268]">{selectedIncident.description}</p>
+                        )}
+                        {selectedIncident.photoDataUrl && (
+                          <img
+                            src={selectedIncident.photoDataUrl}
+                            alt={selectedIncident.title}
+                            className="w-full h-24 object-cover rounded-lg border border-[#DCE5DF] mt-1"
+                          />
+                        )}
+                      </div>
+                    </InfoWindow>
+                  )}
+                </GoogleMap>
+              </div>
             </div>
 
             <div className="bg-white border border-[var(--season-border)] rounded-2xl p-5 space-y-3">
