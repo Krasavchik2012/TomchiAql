@@ -60,6 +60,7 @@ import { VoiceDiaryView } from './components/VoiceDiaryView';
 import { SimulatorView } from './components/SimulatorView';
 import { CropRotationView } from './components/CropRotationView';
 import { WaterExchangeView } from './components/WaterExchangeView';
+import { PresentationView } from './components/PresentationView';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
 import {
   NewYearGarland,
@@ -98,6 +99,7 @@ import {
   SlidersHorizontal,
   RefreshCw,
   ArrowLeftRight,
+  Presentation,
 } from 'lucide-react';
 
 type AuthMode = 'signed_out' | 'demo' | 'local' | 'supabase';
@@ -281,6 +283,13 @@ const NAV_GROUPS: {
   {
     label: 'Bilim va tizim',
     items: [
+      {
+        id: 'presentation',
+        title: 'Taqdimot (Slaydlar)',
+        icon: Presentation,
+        iconTile: 'bg-emerald-100 text-[#136F4E]',
+        iconActiveTile: 'bg-[#136F4E] text-white',
+      },
       {
         id: 'library',
         title: 'Kutubxona',
@@ -1338,6 +1347,10 @@ export default function App() {
             )}
 
             {view === 'library' && <LibraryView />}
+
+            {view === 'presentation' && (
+              <PresentationView onNavigate={navigate} onNotify={notify} />
+            )}
 
             {view === 'learning' && <LearningView />}
 

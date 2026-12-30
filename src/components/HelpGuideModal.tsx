@@ -27,6 +27,7 @@ import {
   MessageSquare,
   Mic,
   Phone,
+  Presentation,
   RefreshCw,
   ScanSearch,
   Search,
@@ -638,9 +639,32 @@ const FEATURE_GUIDES: FeatureGuideItem[] = [
     iconTile: 'bg-sky-100 text-cyan-800',
     keywords: 'birja navbat almashish ariq avariya isrof xarita google maps sizot quvur gps',
   },
+  {
+    id: 'presentation',
+    navView: 'presentation',
+    group: 'system',
+    groupLabel: 'Bilim va tizim',
+    title: 'Taqdimot (Slaydlar)',
+    shortDesc: '«Ixtirochilikka qadam» uchun rasmlar bilan boyitilgan 12 slaydli taqdimot, nutq va PDF',
+    purpose:
+      'Hakamlar oldida loyihani professional darajada himoya qilish uchun maxsus rasmlar bilan tushuntirilgan 12 ta slayd, spiker nutqi matni, hakamlar savollariga javoblar va to‘liq ekran rejimini taqdim etadi.',
+    steps: [
+      'Menyudan «Taqdimot (Slaydlar)» bo‘limini oching va proyektor uchun «To‘liq ekran (F)» tugmasini bosing.',
+      'Slaydlarni klaviaturadagi ← / → / Space tugmalari bilan almashtiring, «Spiker nutqi (S)» tugmasi bilan tayyor matnni ko‘ring.',
+      'Kerakli slaydda «Jonli demo» tugmasini bosib saytning haqiqiy bo‘limiga o‘ting yoki «PDF / Chop etish» orqali barcha slaydlarni PDF qilib saqlang.',
+    ],
+    tip: '«Hakamlar Q&A (Q)» tugmasida eng ko‘p beriladigan 5 ta savol va qisqa ishonchli javoblar jamlangan.',
+    icon: Presentation,
+    iconTile: 'bg-emerald-100 text-[#136F4E]',
+    keywords: 'taqdimot slayd prezentatsiya ixtirochilikka qadam nutq spiker hakamlar pdf',
+  },
 ];
 
 const FAQ_ITEMS: { q: string; a: string }[] = [
+  {
+    q: 'Loyiha taqdimotini PDF qilib yuklab olsa bo‘ladimi?',
+    a: 'Ha. «Taqdimot (Slaydlar)» bo‘limida «PDF / Chop etish» tugmasini bosing va brauzer oynasida «PDF sifatida saqlash»ni tanlang — barcha 12 ta slayd alohida gorizontal (landscape) sahifada saqlanadi.',
+  },
   {
     q: 'Ovozli dala kundaligi qanday ishlaydi — gapirsam o‘zi yozadimi?',
     a: 'Ha. «Ovozli dala kundaligi» bo‘limida mikrofonni bosib «Paxta maydoni B da namlik 30%, nasos 4 soat ishladi» desangiz, AI gapni tushunib namlik jurnali va nasos xarajatiga ajratib ko‘rsatadi. Siz tekshirib «Barchasini saqlash»ni bossangiz kifoya.',

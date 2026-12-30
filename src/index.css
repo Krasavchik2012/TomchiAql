@@ -211,6 +211,27 @@ html[data-season="winter"][data-frost="on"] .season-sidebar {
   body {
     background: #FFFFFF !important;
   }
+  @page presentation {
+    size: landscape;
+    margin: 0;
+  }
+  .presentation-print-deck {
+    display: block !important;
+    page: presentation;
+  }
+  .presentation-print-slide {
+    width: 100vw;
+    height: 100vh;
+    break-after: page;
+    page-break-after: always;
+    overflow: hidden;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .presentation-print-slide:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
 }
 
 

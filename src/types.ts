@@ -34,7 +34,8 @@ export type ViewId =
   | 'voiceDiary'
   | 'simulator'
   | 'rotation'
-  | 'exchange';
+  | 'exchange'
+  | 'presentation';
 
 export interface GeoPolygon {
   type: 'Polygon' | 'MultiPolygon';
