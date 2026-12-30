@@ -328,7 +328,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 onClick={onStartDemo}
                 className="w-full px-4 py-2.5 rounded-xl border border-[#136F4E] text-[#136F4E] hover:bg-[#F0F9F5] text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
               >
-                <span>Hakamlar uchun namoyish rejimini ochish</span>
+                <span>Namoyish rejimida ochish</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
 
